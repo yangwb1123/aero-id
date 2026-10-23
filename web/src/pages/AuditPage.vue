@@ -10,6 +10,7 @@ import {
 import type { AeroIdClient, AuditEventFilters } from "../api/aeroId";
 import AuditEventDetails from "../components/AuditEventDetails.vue";
 import { auditEventID } from "../components/auditHelpers";
+import { auditTimeWindowError } from "../components/auditTimeWindow";
 import PagedRecordTable from "../components/PagedRecordTable.vue";
 import PageError from "../components/PageError.vue";
 import PageHeader from "../components/PageHeader.vue";
@@ -32,6 +33,7 @@ const canRead = computed(() =>
 const draft = reactive<AuditEventFilters>({});
 const filters = ref<AuditEventFilters>({});
 const submitted = ref(!props.navigation);
+const timeError = ref<string>();
 const selectedEvent = ref<JsonRecord>();
 const resource = useAsyncResource((signal) => {
   if (!submitted.value) return Promise.resolve(undefined);
@@ -56,6 +58,7 @@ watch(
       draft[navigation.filter === "operation" ? "operationID" : "requestID"] =
         navigation.value;
     filters.value = {};
+    timeError.value = undefined;
     selectedEvent.value = undefined;
     submitted.value = false;
     resource.replace(undefined);
@@ -69,7 +72,13 @@ function loadPage(cursor: string, signal?: AbortSignal) {
 }
 function apply(): void {
   if (!canRead.value) return;
-  filters.value = { ...draft };
+  const window = {
+    from: draft.from?.trim() || undefined,
+    to: draft.to?.trim() || undefined,
+  };
+  timeError.value = auditTimeWindowError(window);
+  if (timeError.value) return;
+  filters.value = { ...draft, ...window };
   selectedEvent.value = undefined;
   submitted.value = true;
   resource.reload();
@@ -79,6 +88,7 @@ function reset(): void {
     (key) => delete draft[key as keyof AuditEventFilters],
   );
   filters.value = {};
+  timeError.value = undefined;
   selectedEvent.value = undefined;
   submitted.value = false;
   resource.replace(undefined);
@@ -137,6 +147,26 @@ function reset(): void {
         <IrisFormField label="Request ID"
           ><IrisInput v-model="draft.requestID"
         /></IrisFormField>
+        <IrisFormField label="开始时间（包含）"
+          ><IrisInput
+            v-model="draft.from"
+            data-audit-time-from
+            type="text"
+            placeholder="2026-10-21T00:00:00.123456789Z"
+        /></IrisFormField>
+        <IrisFormField label="结束时间（不包含）"
+          ><IrisInput
+            v-model="draft.to"
+            data-audit-time-to
+            type="text"
+            placeholder="2026-10-22T08:00:00+08:00"
+        /></IrisFormField>
+        <p class="audit-time-help">
+          按事实发生时间查询，开始包含、结束不包含；两端可分别留空。 使用
+          RFC3339Nano，必须带 Z 或 ±HH:MM
+          时区，最多9位小数秒；不按浏览器本地时区推测。
+          编辑仅为草稿，点击「查询」才提交；分页和重试仍用本次已提交条件。
+        </p>
         <div class="admin-filter-actions">
           <IrisButton type="button" variant="ghost" @click="reset"
             >重置</IrisButton
@@ -145,6 +175,18 @@ function reset(): void {
         </div>
       </form>
     </IrisCard>
+    <IrisAlert
+      v-if="timeError"
+      data-audit-time-error
+      role="alert"
+      tone="danger"
+    >
+      {{ timeError }}。未发送查询；已有结果仍属上次已提交条件。
+    </IrisAlert>
+    <p v-if="submitted" data-applied-audit-window>
+      本次已提交的发生时间窗：开始（包含）{{ filters.from || "未限定" }}；
+      结束（不包含）{{ filters.to || "未限定" }}。
+    </p>
     <PageLoading v-if="resource.loading && submitted" />
     <PageError
       v-else-if="resource.error"
@@ -208,5 +250,8 @@ function reset(): void {
 }
 p {
   margin: 0;
+}
+.audit-time-help {
+  grid-column: 1 / -1;
 }
 </style>

@@ -403,15 +403,56 @@ paths:
         - {$ref: '#/components/parameters/Limit'}
         - {name: operation_id, in: query, schema: {type: string, format: uuid}}
         - {name: request_id, in: query, schema: {type: string}}
-        - {name: from, in: query, schema: {type: string, format: date-time}}
-        - {name: to, in: query, schema: {type: string, format: date-time}}
+        - name: from
+          in: query
+          required: false
+          description: >-
+            Optional inclusive lower bound on occurred_at, parsed as RFC3339Nano
+            with an explicit timezone (Z or numeric offset). Bounds are parsed
+            at nanosecond precision; when both are supplied, from must be strictly
+            before to. This HTTP timestamp is unrelated to the console audit
+            hash navigation field from=jobs or from=operations.
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          required: false
+          description: >-
+            Optional exclusive upper bound on occurred_at, parsed as RFC3339Nano
+            with an explicit timezone (Z or numeric offset). Either bound may be
+            omitted independently; together they select the half-open [from, to)
+            window, not a global snapshot or proof of complete history.
+          schema: {type: string, format: date-time}
       responses:
         '200':
-          description: Append-only, redacted audit facts.
+          description: >-
+            Append-only, redacted audit facts in the authenticated tenant.
+            Current audit.read and durable read audit before success remain
+            required for each page; filters and console links are not grants.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AuditList'}
-        '403': {$ref: '#/components/responses/Error'}
+        '400':
+          description: >-
+            Invalid bounds return audit.invalid_time; equal or reversed instants
+            return audit.invalid_time_range. No facts are returned on failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403':
+          description: >-
+            Current audit.read denied (auth.forbidden) or authenticated tenant
+            missing (tenant.required); filters cannot select another tenant.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+        '503':
+          description: >-
+            Ledger query unavailable (audit.list_failed) or durable read audit
+            failed (audit.ingest_failed). No successful or empty page is returned.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
   /audit/verify:
     get:
       operationId: verifyAuditChain

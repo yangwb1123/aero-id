@@ -40,6 +40,8 @@ export interface AuditEventFilters {
   operationID?: string;
   accountID?: string;
   requestID?: string;
+  from?: string;
+  to?: string;
 }
 
 export type ConsistencyMode = "eventual" | "bounded" | "strong";
@@ -584,6 +586,8 @@ export class AeroIdClient {
             operation_id: filters.operationID,
             account_id: filters.accountID,
             request_id: filters.requestID,
+            from: filters.from,
+            to: filters.to,
             cursor,
             limit: 50,
           },

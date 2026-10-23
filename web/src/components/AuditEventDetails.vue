@@ -1,15 +1,23 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { IrisAlert, IrisButton, IrisCard } from "@iris-ui-kit/vue";
 import type { AeroIdClient } from "../api/aeroId";
 import type { JsonRecord } from "../types";
 import RecordTable from "./RecordTable.vue";
-import { safeJsonPreview } from "./safeJsonPreview";
+import { auditEventView, type AuditDisplayField } from "./auditFactSummary";
+import type { RecordColumn } from "./table";
 const props = defineProps<{ client: AeroIdClient; event: JsonRecord }>();
 const emit = defineEmits<{ close: [] }>();
 const verifying = ref(false);
 const verifyError = ref<Error>();
 const verified = ref(false);
+const view = computed(() => auditEventView(props.event));
+function recordOf(fields: AuditDisplayField[]): JsonRecord {
+  return Object.fromEntries(fields.map(({ key, value }) => [key, value]));
+}
+function columnsOf(fields: AuditDisplayField[]): RecordColumn[] {
+  return fields.map(({ key, label }) => ({ key, label }));
+}
 async function verify(): Promise<void> {
   verifying.value = true;
   verifyError.value = undefined;
@@ -35,9 +43,7 @@ async function verify(): Promise<void> {
 
 <template>
   <IrisCard variant="outline">
-    <template #header
-      >审计事实 · {{ String(event.event_id ?? event.id ?? "") }}</template
-    >
+    <template #header>审计事实详情</template>
     <template #footer>
       <div class="detail-actions">
         <IrisButton size="sm" variant="ghost" @click="emit('close')"
@@ -54,48 +60,41 @@ async function verify(): Promise<void> {
       </div>
     </template>
     <IrisAlert v-if="verified" tone="success" title="审计链验证通过"
-      >aero-id 已重新计算并验证 {{ event.source }} /
-      {{ event.partition_key }} 分区的版本化哈希链。</IrisAlert
+      >aero-id 已重新计算并验证 {{ view.source }} /
+      {{ view.partition }} 分区的版本化哈希链。</IrisAlert
     >
     <IrisAlert v-if="verifyError" tone="danger" title="审计链验证失败">{{
       verifyError.message
     }}</IrisAlert>
+    <p class="muted">
+      本详情是本地审计事实的只读展示，不证明来源当前效果、当前授权、回滚完成或完整历史。
+    </p>
+    <h3 class="detail-heading">事实核心字段</h3>
     <RecordTable
-      :records="[event]"
-      :columns="[
-        { key: 'action', label: '动作' },
-        { key: 'source', label: '来源' },
-        { key: 'source_region', label: '来源区域' },
-        { key: 'partition_key', label: '分区' },
-        { key: 'chain_sequence', label: '链序号' },
-        { key: 'occurred_at', label: '发生时间', kind: 'date' },
-      ]"
+      :records="[recordOf(view.facts)]"
+      :columns="columnsOf(view.facts)"
     />
     <h3 class="detail-heading">关联标识</h3>
+    <p class="muted">
+      以下标识逐字段显示；缺失或类型无效时不借用其他 ID 补位。
+    </p>
     <RecordTable
-      :records="[event]"
-      :columns="[
-        { key: 'operation_id', label: 'Operation ID' },
-        { key: 'event_id', label: 'Event ID' },
-        { key: 'causation_id', label: 'Causation ID' },
-        { key: 'request_id', label: 'Request ID' },
-        { key: 'trace_id', label: 'Trace ID' },
-        { key: 'account_id', label: 'Account ID' },
-      ]"
+      :records="[recordOf(view.identifiers)]"
+      :columns="columnsOf(view.identifiers)"
     />
+    <h3 class="detail-heading">业务说明</h3>
+    <p v-if="view.business.mapped" class="audit-business">
+      {{ view.business.description }}
+    </p>
+    <IrisAlert v-else tone="warning" title="未映射的业务说明"
+      >原 action：{{ view.business.action }}。</IrisAlert
+    >
+    <p class="muted">{{ view.business.note }}</p>
+    <p class="muted">{{ view.payloadNotice }}</p>
     <h3 class="detail-heading">防篡改元数据</h3>
     <RecordTable
-      :records="[event]"
-      :columns="[
-        { key: 'hash_version', label: 'Hash 版本' },
-        { key: 'payload_hash', label: 'Payload Hash' },
-        { key: 'previous_hash', label: 'Previous Hash' },
-        { key: 'record_hash', label: 'Record Hash' },
-        { key: 'signature_version', label: '签名版本' },
-        { key: 'signature', label: '签名' },
-      ]"
+      :records="[recordOf(view.tamper)]"
+      :columns="columnsOf(view.tamper)"
     />
-    <h3 class="detail-heading">脱敏 Payload</h3>
-    <pre class="json-preview">{{ safeJsonPreview(event.payload) }}</pre>
   </IrisCard>
 </template>

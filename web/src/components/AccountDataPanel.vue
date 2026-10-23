@@ -31,6 +31,7 @@ const props = defineProps<{
   adminAccountId?: string;
   source?: string;
 }>();
+const emit = defineEmits<{ "scope-change": [datasets: string[]] }>();
 const selectedDatasets = ref<string[]>([]);
 const consistency = ref<ConsistencyMode>("eventual");
 const maxAge = ref("");
@@ -109,6 +110,7 @@ watch(querySignature, () => {
   controller?.abort();
   result.value = undefined;
   requestedScope.value = [];
+  if (sourceMode.value) emit("scope-change", []);
   error.value = undefined;
   loading.value = false;
 });
@@ -160,6 +162,7 @@ async function load(): Promise<void> {
   loading.value = false;
   result.value = undefined;
   requestedScope.value = [];
+  if (sourceMode.value) emit("scope-change", []);
   error.value = undefined;
   if (!sourceReadAvailable.value) {
     error.value = new Error("当前来源读取资格未确认；请核对当前账户范围与能力");
@@ -220,6 +223,7 @@ async function load(): Promise<void> {
       requestedScope.value = scope;
       readAll.value = all;
       result.value = value;
+      if (sourceMode.value) emit("scope-change", [...requestedDatasets]);
     }
   } catch (reason) {
     if (currentGeneration === generation) {
@@ -237,8 +241,9 @@ async function load(): Promise<void> {
     <template #header>按范围浏览账户数据</template>
     <IrisAlert v-if="sourceMode" tone="info" title="同源范围必须显式选择">
       仅列服务端目录与当前读取资格同时确认的同源数据集；未选不会请求。
-      此入口固定
-      Eventual，只读本地投影；启用状态与历史可读性、来源资源授权各自独立。
+      此入口固定 Eventual，只读本地投影；读取本身不创建同步或导出任务。
+      本次成功返回的非空范围会交给下方独立命令区，仍需重新准备并在服务端预览中人工确认。
+      启用状态与历史可读性、来源资源授权各自独立。
     </IrisAlert>
     <IrisAlert v-else tone="info" title="显式读取，不自动同步任务">
       选择器只来自 aero-id 返回的 registry，不表示来源已接通或已授权。Eventual
@@ -332,6 +337,7 @@ async function load(): Promise<void> {
         </ul>
         <p class="muted">
           未选择的数据集不显示为待同步或空结果；改变条件会清除本次展示，不会自动重新读取。
+          如需同步或导出，请使用下方独立命令区；读取成功本身不会提交任务，改选或清除结果也不会沿用旧范围。
         </p>
       </section>
       <AccountProjectionContext :account="result.account" />

@@ -34,6 +34,8 @@ import { runTaskAuditScenarios } from "../browser-fixtures/task-audit-scenarios.
 import { connectionsAPI } from "../browser-fixtures/connections-data.mjs";
 import { runConnectionsScenarios } from "../browser-fixtures/connections-scenarios.mjs";
 import { runSourceProjectionScenarios } from "../browser-fixtures/source-projection-scenarios.mjs";
+import { createScopedAccountTaskAPI } from "../browser-fixtures/scoped-account-task-data.mjs";
+import { runScopedAccountTaskScenarios } from "../browser-fixtures/scoped-account-task-journey.mjs";
 
 // Isolated component/API fixture, not an OAuth or deployed-source acceptance test.
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,6 +56,7 @@ let page;
 let server;
 let port;
 let debugPort;
+let origin;
 const chromeMessages = [];
 let failed = false;
 let scenario = "healthy";
@@ -164,7 +167,7 @@ try {
   const address = server.httpServer.address();
   assert.equal(address.address, "127.0.0.1");
   port = address.port;
-  const origin = `http://127.0.0.1:${port}`;
+  origin = `http://127.0.0.1:${port}`;
   const chromeVersion = await new Promise((accept, reject) => {
     const child = spawn("/usr/bin/google-chrome", ["--version"], {
       stdio: ["ignore", "pipe", "pipe"],
@@ -227,6 +230,7 @@ try {
   const context = browser.contexts()[0];
   const continuationAPI = createOperationContinuationAPI();
   const creationAPI = createOperationCreationAPI();
+  const scopedTaskAPI = createScopedAccountTaskAPI();
   await context.route("**/*", async (route) => {
     try {
       const request = route.request();
@@ -264,6 +268,25 @@ try {
       }
       if (scenario.startsWith("creation-")) {
         const response = await creationAPI.response(url, scenario, request);
+        if (request.method() === "POST")
+          observed.original_command_validated = true;
+        if (response.abort) {
+          await route.abort();
+          return;
+        }
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("scoped-task-")) {
+        const response = await scopedTaskAPI.response(url, scenario, request);
         if (request.method() === "POST")
           observed.original_command_validated = true;
         if (response.abort) {
@@ -614,6 +637,17 @@ try {
       scenario = name;
     },
   });
+  const scopedTaskScenarios = await runScopedAccountTaskScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    save,
+    facts: scopedTaskAPI.facts,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
   assert.deepEqual(pageErrors, []);
   assert(
     requests
@@ -632,7 +666,8 @@ try {
       connectionScenarios +
       sourceProjectionScenarios +
       continuationScenarios +
-      creationScenarios,
+      creationScenarios +
+      scopedTaskScenarios,
     evidence_layer: "controlled browser fixture",
     live_oidc_and_sources:
       "not_executed: no deployment or source credentials supplied",
@@ -664,6 +699,34 @@ try {
     await save(
       "failure.bootstrap.json",
       `${JSON.stringify(bootstrap ?? null, null, 2)}\n`,
+    ).catch(() => {});
+    // Failure-only control diagnostics: labels and disabled state, never values.
+    const controls = await page
+      .evaluate(() => ({
+        url: location.href,
+        dialogs: [...document.querySelectorAll('[aria-modal="true"]')]
+          .slice(0, 4)
+          .map((dialog) => ({
+            title: dialog.querySelector("h2")?.textContent?.trim() ?? "",
+            buttons: [...dialog.querySelectorAll("button")]
+              .slice(0, 24)
+              .map((button) => ({
+                text: button.textContent?.trim().slice(0, 80) ?? "",
+                disabled: button.disabled,
+              })),
+            inputs: [...dialog.querySelectorAll("input")]
+              .slice(0, 8)
+              .map((input) => ({
+                type: input.type,
+                disabled: input.disabled,
+                length: input.value.length,
+              })),
+          })),
+      }))
+      .catch(() => undefined);
+    await save(
+      "failure.controls.json",
+      `${JSON.stringify(controls ?? null, null, 2)}\n`,
     ).catch(() => {});
     await save("failure.dom.html", await page.content()).catch(() => {});
     await page

@@ -71,6 +71,8 @@ Web 来源账户详情的「选择此来源的数据集」仅建立本页内存�
 
 返回原引用/列表不请求或运行；目录故障显式重试只重读 registry，投影失败保所选范围但需再点击读取。返回/替换条件/卸载/当前范围或资格变化取消旧 GET（含正文），原 generation 与提交条件核对拒绝迟到结果，不自动重读；取消不是回滚。结果复用原有界批准业务字段和部分/陈旧提示，不展开未知 data；其他数据集只显示元数据。无 URL/浏览器持久化载荷，刷新不恢复该选择或自动读取。独立普通数据浏览和管理员目标保原空选择全部 registry、可选 bounded/strong 契约，不以调用者自己的数据集资格给管理员目标授权。
 
+成功读取的非空同源范围会交给来源视图下方的独立命令区，仅用于显式准备同步或加密导出。该区只采用本次成功提交的同源 registry 名称和当前账户上下文，不传引用 ID、原生 scope ID、角色、空选择或调用者选择的 tenant 作为范围或 grant；普通 DataPage、管理员目标及成员关系入口不出现此命令区。读取、改选、返回、刷新和能力变化均不自动 Prepare/Execute/Run；新准备仍重新核当前 `source.sync`/`account.export` 与来源摘要启用。未启用来源不能新同步，但保留已有本地投影的显式导出语义。准备/确认复用原 `account-jobs` CommandIntent 通道与 `CommandPreviewDialog`，合法执行回执经既有 `#/jobs/<UUID>` 路由进入原 Job 详情，不自动 Run。浏览器恢复指针跨读结果/改选保留可见入口；prepare 丢回应只按原键 GET，execute 丢回应只按原意图 ID GET，刷新后仍用同一恢复指针并采用原回执，不重 Prepare、补 Execute、换键、续 TTL 或自动 Run；NotFound/prepared 不证明处置完成。该实现不新增 HTTP/Protobuf、来源调用、repository 或事务。
+
 `/v1/me/capabilities` 要求验证后的 issuer、subject、tenant 和 client claims，并与当前账户范围一致；返回
 `Cache-Control: no-store` 的元数据报告。`registered`、`enabled`、`authorization`（`allowed/denied/unknown`）、
 `available` 和投影 `status/fresh/version/last_synced_at` 分别表示不同条件，不能互相推断。权限检查有界并发和总期限；
@@ -210,7 +212,7 @@ Job/Operation 对账按钮和处理函数各自共享本地门禁：原详情读
 
 列表选择与合法创建/恢复回执统一更新 `#/jobs/<UUID>` / `#/operations/<UUID>`，复制链接、刷新及浏览器前进/后退都定位原 ID。返回/关闭回到列表 URL，刷新不重开旧详情；选中结果优先于长列表并获得焦点。URL 只含 family/UUID，不含计划、确认输入、凭据或命令键，不提供跨租户/当前授权。新目标先经原 shell 准入，再走原 GET 的精确 ID/status 校验与服务端原读取契约；不借旧详情准入新目标，不改 HTTP/Protobuf。
 
-列表/目录读取失败不再遮住独立可读的原详情；详情 GET 拒绝或 NotFound 仍提供原链接/返回，不据此换键、重新创建或推断无效果。切换目标取消旧 GET，原迟到守卫、动作资格和恢复键保留；返回/刷新不 Prepare/Execute/Run/对账或消费制品，也不取消或回滚已准入命令。受控真实 Iris/Chrome 与 component/unit、live OIDC/来源验收分别记录。
+列表/目录读取失败不再遮住独立可读的原详情；详情 GET 拒绝或 NotFound 仍提供原链接/返回，不据此换键、重新创建或推断无效果。切换目标取消旧 GET，原迟到守卫、动作资格和恢复键保留；返回/刷新不 Prepare/Execute/Run/对账或消费制品，也不取消或回滚已准入命令。受控真实 Iris/Chrome 与 component/unit、live OIDC/来源验收分别记录。来源摘要到原任务另由独立 `scoped-account-task` browser fixture 验证显式读取→独立准备区→人工确认→原 Job 路由，覆盖动作拒绝、来源未启用仅导出、prepare 丢回应 reload 后原键 GET、execute 丢回应原意图 ID GET、390px 键盘；worker 不在沙箱启动 Chrome，宿主原入口执行新增及全部继承场景。
 
 ### Web 原结果到审计的明确筛选导航
 
