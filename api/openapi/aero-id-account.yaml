@@ -398,9 +398,27 @@ paths:
   /audit/events:
     get:
       operationId: listAuditEvents
+      description: >-
+        One bounded page of redacted local audit facts in the authenticated tenant.
+        Non-empty filters are combined by exact equality, not fuzzy matching or
+        resource-path lookup. Empty filters do not restrict that field. A supplied
+        tenant cannot override the authenticated tenant. Current audit.read and
+        durable read audit remain required; empty results prove neither complete
+        history nor absent remote effects.
       parameters:
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
+        - {name: source, in: query, schema: {type: string}}
+        - {name: action, in: query, schema: {type: string}}
+        - name: actor_uid
+          in: query
+          description: Exact opaque actor UID; decoded once and compared without trimming, splitting, case folding or UUID conversion. Empty or omitted means unrestricted.
+          schema: {type: string}
+        - name: resource_type
+          in: query
+          description: Exact resource type (for example sync_job), not a resource ID, resource path, wildcard or ACL filter. Empty or omitted means unrestricted.
+          schema: {type: string}
+        - {name: account_id, in: query, schema: {type: string, format: uuid}}
         - {name: operation_id, in: query, schema: {type: string, format: uuid}}
         - {name: request_id, in: query, schema: {type: string}}
         - name: from
