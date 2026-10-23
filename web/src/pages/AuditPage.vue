@@ -128,6 +128,16 @@ function reset(): void {
             v-model="draft.action"
             placeholder="例如 operation.reconcile"
         /></IrisFormField>
+        <IrisFormField label="Actor UID（精确匹配）"
+          ><IrisInput
+            v-model="draft.actorUID"
+            placeholder="原操作者标识，不是姓名搜索"
+        /></IrisFormField>
+        <IrisFormField label="资源类型（精确匹配）"
+          ><IrisInput
+            v-model="draft.resourceType"
+            placeholder="例如 sync_job，不是资源路径"
+        /></IrisFormField>
         <IrisFormField label="Operation ID"
           ><IrisInput v-model="draft.operationID"
         /></IrisFormField>
@@ -144,7 +154,17 @@ function reset(): void {
           <IrisButton type="submit" :disabled="!canRead">查询</IrisButton>
         </div>
       </form>
+      <p>Actor UID 与资源类型按原值精确匹配，留空不限定；不做模糊搜索。</p>
     </IrisCard>
+    <p v-if="submitted" data-applied-audit-filter>
+      本次已提交的筛选：来源 {{ filters.source || "未限定" }}；动作
+      {{ filters.action || "未限定" }}；Actor UID（精确匹配）
+      {{ filters.actorUID || "未限定" }}；资源类型（精确匹配）
+      {{ filters.resourceType || "未限定" }}；Operation ID
+      {{ filters.operationID || "未限定" }}；Account ID
+      {{ filters.accountID || "未限定" }}；Request ID
+      {{ filters.requestID || "未限定" }}。
+    </p>
     <PageLoading v-if="resource.loading && submitted" />
     <PageError
       v-else-if="resource.error"
@@ -156,11 +176,6 @@ function reset(): void {
     </p>
     <IrisCard v-else-if="resource.data" variant="outline">
       <template #header>审计事实</template>
-      <p data-applied-audit-filter>
-        本次已提交的筛选：Operation ID
-        {{ filters.operationID || "未限定" }}；Request ID
-        {{ filters.requestID || "未限定" }}。
-      </p>
       <p>
         本次无可见事实不证明远端未执行或完整历史为空；可见事实也不替代来源效果核验。
       </p>

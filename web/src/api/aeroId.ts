@@ -37,6 +37,8 @@ export type AdminAccountJobType = "sync" | "export" | "erase";
 export interface AuditEventFilters {
   source?: string;
   action?: string;
+  actorUID?: string;
+  resourceType?: string;
   operationID?: string;
   accountID?: string;
   requestID?: string;
@@ -581,6 +583,8 @@ export class AeroIdClient {
           query: {
             source: filters.source,
             action: filters.action,
+            actor_uid: filters.actorUID,
+            resource_type: filters.resourceType,
             operation_id: filters.operationID,
             account_id: filters.accountID,
             request_id: filters.requestID,

@@ -31,6 +31,8 @@ import { taskNavigationAPI } from "../browser-fixtures/task-navigation-data.mjs"
 import { runTaskNavigationScenarios } from "../browser-fixtures/task-navigation-scenarios.mjs";
 import { taskAuditAPI } from "../browser-fixtures/task-audit-data.mjs";
 import { runTaskAuditScenarios } from "../browser-fixtures/task-audit-scenarios.mjs";
+import { auditExactFiltersAPI } from "../browser-fixtures/audit-exact-filters-data.mjs";
+import { runAuditExactFiltersScenarios } from "../browser-fixtures/audit-exact-filters-scenarios.mjs";
 import { connectionsAPI } from "../browser-fixtures/connections-data.mjs";
 import { runConnectionsScenarios } from "../browser-fixtures/connections-scenarios.mjs";
 import { runSourceProjectionScenarios } from "../browser-fixtures/source-projection-scenarios.mjs";
@@ -288,6 +290,19 @@ try {
       );
       if (scenario.startsWith("connections-")) {
         const response = connectionsAPI(url, scenario);
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("auditexact-")) {
+        const response = auditExactFiltersAPI(url, scenario);
         await route.fulfill({
           status: response.status ?? 200,
           contentType: "application/json",
@@ -570,6 +585,16 @@ try {
       scenario = name;
     },
   });
+  const auditExactFilterScenarios = await runAuditExactFiltersScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    save,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
   const connectionScenarios = await runConnectionsScenarios({
     page,
     origin,
@@ -629,6 +654,7 @@ try {
       operationScenarios +
       navigationScenarios +
       auditNavigationScenarios +
+      auditExactFilterScenarios +
       connectionScenarios +
       sourceProjectionScenarios +
       continuationScenarios +

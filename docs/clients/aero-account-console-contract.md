@@ -222,6 +222,14 @@ Hash 解析逐参数解码并拒绝额外/重复字段、任意返回站点、�
 
 返回链接仅定位原 Job/Operation UUID，仍经 shell 当前资格和原 HTTP GET 读取授权，不重建、Run/Reconcile、下载或 replay，也不取消/回滚已准入命令。`audit.read` 提示未知/拒绝时不新查询，服务端认证 tenant、当前权限和成功返回前持久读取审计不变；链接/过滤不是 grant、来源效果或完整因果时间线。无新 HTTP/Protobuf 字段/事务或来源能力。
 
+### Web 审计台账的精确条件
+
+原 `GET /v1/audit/events` 已支持 `actor_uid` 与 `resource_type`。Web 的 `AuditEventFilters.actorUID/resourceType` 分别只映射这两个 query 参数；输入明确标注「精确匹配」，不新增接口或来源调用。操作者标识是 opaque 原值，不 trim、拆分、忽略大小写、Unicode 规范化或转 UUID；URL 编码传输 `+/%/&/?/#` 等字符，不能把值中的文字当作参数。资源类型例如 `sync_job`，不是资源 ID、路径、通配符、模糊搜索或 ACL 过滤。空字符串/未填写省略对应参数，其余非空条件与既有 source/action/account/operation/request 过滤取交集；不发送 tenant 选择或资源路径参数，不提供按姓名/任意资源查询。
+
+直接进入台账保留原首次 GET；原任务链接仍只预填原 Operation ID 或 Request ID，点击「查询」才读取。提交后在加载、失败和结果区前显示本次已提交的全部条件（未限定也明确展示）；继续编辑的草稿不改变该显示、后续页或显式重试。分页保原 opaque cursor，首屏重试仍无 cursor；再次显式提交才采用新条件并从首屏读取。「重置」清空草稿、已提交条件及结果，取消旧 GET 但不自动读取全部台账，亦不丢原任务返回指针。原取消/迟到结果守卫、15秒/2MiB、每页50项和当前 `audit.read` 提示不变。
+
+服务端仍按认证 tenant 绑定查询，读取成功前持久追加 `audit.viewed`；查询或读取审计失败都不返回事实/成功空页。过滤值不是权限、来源效果或完整历史证明；取消 GET 不撤回已准入读取/访问审计，不执行 replay。新增 unit/component/HTTP/service 契约与受控 browser fixture 是不同证据层；Chrome 由宿主控制器跑原未过滤入口，真实 OIDC/来源/跨区/保留策略和完整集成仍独立验收。
+
 ### Web 任务结果的业务映射
 
 原 `GET /sync/jobs/:id` 详情优先显示中文状态、目标账户/租户、原 `request.datasets` 范围与时间，不推算百分比。Sync/Reconcile/Erase 只为该范围的已注册来源映射 `result.sources[source]` 的明确状态，以及摘要 `count/complete/skipped_datasets`、对账 `drift_count/repaired_count/outcome` 或擦除 `source_operation_id` 和固定形状结果码；不展开嵌套来源载荷。缺项明确未报告，不能推断未执行，单源投影条数不是资源总数。
