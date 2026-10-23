@@ -908,4 +908,14 @@ This is the executable follow-up to the current account-control-plane implementa
 - 新离线队列/准入材料：`/home/u1/.abr/projects/aero-id-eec51e0cd2e85cf3/runs/dispatch-admission-review-20261020T011218Z/`，含 `candidate-queue.json`、`excluded-register.json`、`policy.json`、只读 `admission.py` 及确定性测试。D01/D02复用原精确分配，其他5项无精确分配前不派工；hash只是证据文件变更提示，不代替依赖审查、scope校验或业务授权。当前检查拒绝D01/D02：无新窗口，候选shell修复尚非实际生效adapter，D02浏览器仍失败。
 - 本次零新增runner/model请求、无后台启动；10项离线检查通过，但不是新业务功能或产品门禁通过。旧run、runner源码及其控制面未修改，准入材料未接入已停止的旧控制器；未来启动器必须显式消费该队列并把非0准入结果当作禁止调用，不能声称现在已有运行中控制器自动执行这些新规则。修改本节前另存完整Git可见基线；本次只改跟踪文档，不提交/推送/部署。
 
+## Increment 63 — 12小时候选产物的定点抢救、完整本机门禁与 main 合并
+
+- 12小时窗口已于2026-10-22T23:03:08Z到期，当时累计31/96次runner任务调用且没有候选通过完整门禁。随后只处理已存在的D01–D05草稿，不新开模型调用、不重生成40方向、不重启过期窗口；D05的隔离工作树为空，D06/D12仍是未实施候选，不能算交付。旧失败、拒绝报告、worktree、分支和预算账本均保留。
+- 从旧草稿挽救并合并四个独立业务切片：D01审计发生时间窗（开始包含/结束不包含、RFC3339Nano纳秒精度、原分页/重试/返回/权限）、D03审计Actor UID与资源类型精确过滤、D04单条审计事实的可读字段/关联ID/业务说明并移除任意Payload JSON展开、D02来源模式本次成功非空同源范围进入独立同步/导出准备区并复用原CommandIntent预览/确认/Job回执。D02只采用同源registry名称，不传原生scope ID、角色或tenant作为范围/grant；不自动Prepare/Execute/Run。
+- D02新增的受控浏览器driver曾因空选择的错误文案使用了不完整的`exact`期望而阻塞整条浏览器入口；只修正该测试定位到实际完整文案，未改生产错误、资格、预算、断言或场景。修正后新增15个来源范围→任务场景，原138场景全部保留，共161场景通过且exact-owned Chrome/Vite/profile清理通过。
+- 合并后聚焦测试112项通过；完整Web门禁118文件/1858项通过；完整原`local-gates.sh`的backend、expanded tagged-strict、frozen Web、未过滤browser、diff均为0。backend覆盖Go test/vet/lint-strict、架构/文件大小/审计/anchor/manifest/load/migration/db-startup/composition/proto/k8s/integration-compile/build；未以子集拼接。
+- 本机默认Go已升至1.27.2、默认`golangci-lint`为v1.62.2，后者无法正确处理Go 1.27导出数据，且对未改动主分支的既有`degradation_test.go`报bodyclose，因此原门禁在基线上失败。未修改继承测试、未加nolint/例外或放宽规则；使用缓存/本地安装的兼容`golangci-lint v1.64.8`与`GOTOOLCHAIN=go1.26.10`执行同一Makefile命令，基线lint-strict与合并候选均通过。这是工具链兼容性处理，不是规则豁免；仓库依赖、锁文件、门禁脚本、断言和schema minimum75/binding minimum71均未改。
+- 合并提交`4247acac5e24fb6f20fa722c93ac70937fdb5ff5`已本地快进`main`，未commit push、tag或部署。原始证据：`/home/u1/.abr/projects/aero-id-eec51e0cd2e85cf3/runs/salvage-12h-candidates-20261023T010017Z/`（含112/17/22项聚焦日志、161场景DOM/截图/请求、完整门禁日志、linter/toolchain provenance、merge receipt）。
+- 以上是受控HTTP fixture与本地门禁接受，不是真实Snaplink登录/来源/制品/receiver/部署验收；无Docker/MinIO/S3/完整integration/Compose执行，原全量integration超时、可信MinIO供应、retention/Legal Hold/跨区及真实环境阻塞保留。D05/D06/D12和其余40方向候选仍需单独批准/环境/契约，不能由本次合并推导为已完成。R0–R4整阶段仍未关闭。
+
 No entire R0–R4 stage is closed by these increments. Do not mark a stage complete until its code is wired, its contract is documented, and all required tests/gates pass.
