@@ -105,6 +105,7 @@ func NewServerWithOptions(validator TokenValidator, log *zap.Logger, reg *metric
 	interceptors := []grpc.UnaryServerInterceptor{
 		RecoveryInterceptor(log),
 		AuthInterceptor(validator),
+		auditVerificationWorkflow(o.permChecker),
 	}
 	if o.limiter != nil {
 		interceptors = append(interceptors, RateLimitInterceptor(o.limiter, o.distributedLimiter))
@@ -259,7 +260,7 @@ func AuthInterceptor(v TokenValidator) grpc.UnaryServerInterceptor {
 		if token == "" {
 			return nil, status.Error(codes.Unauthenticated, "missing bearer token")
 		}
-		if info != nil && controlPlaneRPC(info.FullMethod) {
+		if info != nil && (controlPlaneRPC(info.FullMethod) || info.FullMethod == auditVerificationRPC) {
 			return authenticateControlPlaneRPC(ctx, req, handler, v, token)
 		}
 		return authenticateLegacyRPC(ctx, req, handler, v, token)
@@ -364,6 +365,9 @@ func PermissionInterceptor(checker middleware.PermissionChecker) grpc.UnaryServe
 		if info == nil || infraMethod(info.FullMethod) {
 			return handler(ctx, req)
 		}
+		if info.FullMethod == auditVerificationRPC {
+			return auditVerificationPermission(ctx, req, checker, handler)
+		}
 		perm, needsCheck := requiredPermForMethod(info.FullMethod)
 		if !needsCheck {
 			return handler(ctx, req)
@@ -388,28 +392,29 @@ func PermissionInterceptor(checker middleware.PermissionChecker) grpc.UnaryServe
 // registry for gRPC RBAC.
 func requiredPermForMethod(fullMethod string) (string, bool) {
 	m := map[string]string{
-		"/aero_id.v1.AdminService/ListAudit":                 domain.PermAuditRead,
-		"/aero_id.v1.AdminService/ListRoles":                 domain.PermAuditRead,
-		"/aero_id.v1.AdminService/ListUserRoles":             domain.PermAuditRead,
-		"/aero_id.v1.AdminService/Ban":                       domain.PermUserBan,
-		"/aero_id.v1.AdminService/Unban":                     domain.PermUserBan,
-		"/aero_id.v1.AdminService/ListBans":                  domain.PermUserBan,
-		"/aero_id.v1.AuditLedgerService/ListAuditFacts":      domain.PermAuditRead,
-		"/aero_id.v1.AccountService/GetAccount":              service.AccountReadPermission,
-		"/aero_id.v1.AccountService/ListAccounts":            service.AccountReadPermission,
-		"/aero_id.v1.AggregationService/GetAccountOverview":  service.AccountReadPermission,
-		"/aero_id.v1.OperationService/RunOperation":          domain.PermOperationManage,
-		"/aero_id.v1.OperationService/ReconcileOperation":    domain.PermOperationManage,
-		"/aero_id.v1.SyncJobService/ReconcileSyncJob":        domain.PermSourceSync,
-		"/aero_id.v1.SourceIngestService/IngestEvents":       domain.PermSourceEventIngest,
-		"/aero_id.v1.CallbackService/RegisterCallback":       domain.PermCallbackManage,
-		"/aero_id.v1.CallbackService/ListCallbacks":          domain.PermCallbackManage,
-		"/aero_id.v1.CallbackService/ListCallbackDeliveries": domain.PermCallbackManage,
-		"/aero_id.v1.CallbackService/GetCallbackDelivery":    domain.PermCallbackManage,
-		"/aero_id.v1.CallbackService/DeleteCallback":         domain.PermCallbackManage,
-		"/aero_id.v1.CallbackService/ReplayCallbackDelivery": domain.PermCallbackManage,
-		"/aero_id.v1.AdminService/GrantRole":                 domain.PermSystemConfig,
-		"/aero_id.v1.AdminService/RevokeRole":                domain.PermSystemConfig,
+		"/aero_id.v1.AdminService/ListAudit":                  domain.PermAuditRead,
+		"/aero_id.v1.AdminService/ListRoles":                  domain.PermAuditRead,
+		"/aero_id.v1.AdminService/ListUserRoles":              domain.PermAuditRead,
+		"/aero_id.v1.AdminService/Ban":                        domain.PermUserBan,
+		"/aero_id.v1.AdminService/Unban":                      domain.PermUserBan,
+		"/aero_id.v1.AdminService/ListBans":                   domain.PermUserBan,
+		"/aero_id.v1.AuditLedgerService/ListAuditFacts":       domain.PermAuditRead,
+		"/aero_id.v1.AuditLedgerService/VerifyAuditChainPage": domain.PermAuditRead,
+		"/aero_id.v1.AccountService/GetAccount":               service.AccountReadPermission,
+		"/aero_id.v1.AccountService/ListAccounts":             service.AccountReadPermission,
+		"/aero_id.v1.AggregationService/GetAccountOverview":   service.AccountReadPermission,
+		"/aero_id.v1.OperationService/RunOperation":           domain.PermOperationManage,
+		"/aero_id.v1.OperationService/ReconcileOperation":     domain.PermOperationManage,
+		"/aero_id.v1.SyncJobService/ReconcileSyncJob":         domain.PermSourceSync,
+		"/aero_id.v1.SourceIngestService/IngestEvents":        domain.PermSourceEventIngest,
+		"/aero_id.v1.CallbackService/RegisterCallback":        domain.PermCallbackManage,
+		"/aero_id.v1.CallbackService/ListCallbacks":           domain.PermCallbackManage,
+		"/aero_id.v1.CallbackService/ListCallbackDeliveries":  domain.PermCallbackManage,
+		"/aero_id.v1.CallbackService/GetCallbackDelivery":     domain.PermCallbackManage,
+		"/aero_id.v1.CallbackService/DeleteCallback":          domain.PermCallbackManage,
+		"/aero_id.v1.CallbackService/ReplayCallbackDelivery":  domain.PermCallbackManage,
+		"/aero_id.v1.AdminService/GrantRole":                  domain.PermSystemConfig,
+		"/aero_id.v1.AdminService/RevokeRole":                 domain.PermSystemConfig,
 	}
 	perm, ok := m[fullMethod]
 	return perm, ok

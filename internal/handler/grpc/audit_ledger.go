@@ -15,7 +15,8 @@ import (
 
 type AuditLedgerServer struct {
 	aeropb.UnimplementedAuditLedgerServiceServer
-	audit service.AuditLedgerService
+	audit        service.AuditLedgerService
+	verification service.AuditVerificationService
 }
 
 func NewAuditLedgerServer(audit service.AuditLedgerService) *AuditLedgerServer {

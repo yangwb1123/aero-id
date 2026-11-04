@@ -58,30 +58,31 @@ type serviceDependencies struct {
 // serviceBundle carries every service and worker-stop the rest of the
 // composition root needs, so builder signatures stay small.
 type serviceBundle struct {
-	fileSvc             service.FileService
-	msgSvc              service.MessageService
-	commentSvc          service.CommentService
-	notifSvc            service.NotificationService
-	blockSvc            service.BlockService
-	prefSvc             service.PreferenceService
-	searchSvc           service.SearchService
-	adminSvc            service.AdminService
-	accountSvc          service.AccountService
-	agentMembershipSvc  service.AgentMembershipCheckService
-	regionFencingSvc    service.RegionFencingService
-	cutoverSvc          service.LegacyCutoverService
-	legacyMigrationSvc  service.LegacyMigrationService
-	aggregationSvc      service.AggregationService
-	capabilitySvc       service.CapabilityService
-	commandIntentSvc    service.CommandIntentService
-	eventIngestSvc      service.EventIngestService
-	operationSvc        service.OperationService
-	replaySvc           service.ReplayService
-	projectionReplaySvc service.ReplayProjectionService
-	syncJobSvc          service.SyncJobService
-	banSvc              service.BanService
-	replicationSvc      service.ProjectionReplicationService
-	permissionChecker   middleware.PermissionChecker
+	fileSvc              service.FileService
+	msgSvc               service.MessageService
+	commentSvc           service.CommentService
+	notifSvc             service.NotificationService
+	blockSvc             service.BlockService
+	prefSvc              service.PreferenceService
+	searchSvc            service.SearchService
+	adminSvc             service.AdminService
+	accountSvc           service.AccountService
+	agentMembershipSvc   service.AgentMembershipCheckService
+	regionFencingSvc     service.RegionFencingService
+	cutoverSvc           service.LegacyCutoverService
+	legacyMigrationSvc   service.LegacyMigrationService
+	aggregationSvc       service.AggregationService
+	capabilitySvc        service.CapabilityService
+	commandIntentSvc     service.CommandIntentService
+	eventIngestSvc       service.EventIngestService
+	operationSvc         service.OperationService
+	replaySvc            service.ReplayService
+	projectionReplaySvc  service.ReplayProjectionService
+	syncJobSvc           service.SyncJobService
+	banSvc               service.BanService
+	replicationSvc       service.ProjectionReplicationService
+	permissionChecker    middleware.PermissionChecker
+	auditVerificationSvc service.AuditVerificationService
 
 	stopEventBus    func()
 	stopReplication func()
@@ -124,6 +125,10 @@ func buildServices(deps serviceDependencies) (serviceBundle, error) {
 	var permissionChecker middleware.PermissionChecker = adminSvc
 	if deps.cfg.SSO.AuthZRequired || deps.cfg.SSO.AuthZLegacyFallback {
 		permissionChecker = service.NewDelegatingPermissionChecker(deps.ssoClient, adminSvc, deps.cfg.SSO.AuthZLegacyFallback)
+	}
+	auditVerificationSvc, err := buildAuditVerificationService(deps, permissionChecker)
+	if err != nil {
+		return serviceBundle{}, err
 	}
 	accountSvc := service.NewAccountService(deps.accountRepo,
 		service.WithAccountPermissionChecker(permissionChecker),
@@ -253,8 +258,9 @@ func buildServices(deps serviceDependencies) (serviceBundle, error) {
 		commandIntentSvc: buildCommandIntentService(deps, accountSvc, operationSvc, syncJobSvc),
 		operationSvc:     operationSvc, replaySvc: replaySvc, projectionReplaySvc: projectionReplaySvc,
 		syncJobSvc: syncJobSvc, banSvc: banSvc, replicationSvc: replicationSvc,
-		permissionChecker: permissionChecker,
-		stopEventBus:      stopEventBus, stopReplication: stopReplication,
+		permissionChecker:    permissionChecker,
+		auditVerificationSvc: auditVerificationSvc,
+		stopEventBus:         stopEventBus, stopReplication: stopReplication,
 		drainOperations: drainOperations,
 		stopOperations:  stopOperations, stopSyncJobs: stopSyncJobs, stopQuotaSaga: stopQuotaSaga,
 	}, nil

@@ -8,6 +8,7 @@ import type {
   Profile,
 } from "../types";
 import { accountReferencePage } from "./accountReferences";
+import { activityPage, type ActivityPageData } from "./activityPage";
 import { CallbackClient } from "./callback";
 import { CommandIntentClient } from "./commandIntent";
 import { parseCapabilities } from "./capabilities";
@@ -201,21 +202,6 @@ function requiredIdempotencyKey(value: string): string {
   return key;
 }
 
-function activityPage(data: JsonRecord): PageData<JsonRecord> {
-  if (Array.isArray(data.events)) return pageOf(data, "events");
-  const snapshot = records(data.snapshots).find(
-    (item) => item.dataset === "aero-im.activity_summary",
-  );
-  const projected = isRecord(snapshot?.data) ? snapshot.data : {};
-  return {
-    items: records(projected.events ?? projected.items),
-    nextCursor:
-      typeof projected.next_cursor === "string"
-        ? projected.next_cursor
-        : undefined,
-  };
-}
-
 export class AeroIdClient {
   private readonly transport: AeroIdTransport;
   readonly callbacks: CallbackClient;
@@ -400,13 +386,15 @@ export class AeroIdClient {
     );
   }
 
-  async listActivity(cursor?: string): Promise<PageData<JsonRecord>> {
+  async listActivity(
+    cursor?: string,
+    signal?: AbortSignal,
+  ): Promise<ActivityPageData> {
     return activityPage(
-      dataOf(
-        await this.request("GET", "/me/activity", {
-          query: { cursor, limit: 50 },
-        }),
-      ),
+      await this.request("GET", "/me/activity", {
+        query: { cursor, limit: 50 },
+        signal,
+      }),
     );
   }
 

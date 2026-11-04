@@ -15,11 +15,12 @@ import (
 )
 
 type AuditLedgerHandler struct {
-	audit      service.AuditLedgerService
-	holds      service.AuditHoldService   // optional; nil disables legal-hold routes (P4-07)
-	anchor     service.AuditAnchorService // optional; nil disables anchor routes (P4-03)
-	jobs       service.SyncJobService     // optional; nil disables the audit export route (P4-08)
-	permission middleware.PermissionChecker
+	audit        service.AuditLedgerService
+	verification service.AuditVerificationService
+	holds        service.AuditHoldService   // optional; nil disables legal-hold routes (P4-07)
+	anchor       service.AuditAnchorService // optional; nil disables anchor routes (P4-03)
+	jobs         service.SyncJobService     // optional; nil disables the audit export route (P4-08)
+	permission   middleware.PermissionChecker
 }
 
 func NewAuditLedgerHandler(audit service.AuditLedgerService, permission middleware.PermissionChecker) *AuditLedgerHandler {
@@ -35,6 +36,7 @@ func NewAuditLedgerHandlerWithExtensions(audit service.AuditLedgerService,
 }
 
 func (h *AuditLedgerHandler) RegisterRoutes(r Routes) {
+	h.registerVerificationRoute(r)
 	group := r.Auth.Group("/audit")
 	if h.permission != nil {
 		group.Use(middleware.RequirePermission(domain.PermAuditRead, h.permission))

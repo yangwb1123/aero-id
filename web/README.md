@@ -24,13 +24,37 @@
 
 ## 资源摘要：先看业务，再看诊断
 
-资源摘要、账户概览和按范围数据浏览共用同一组批准字段视图：Vault **租户级**已报告字节/对象用量、配额原值、桶名称引用，以及 IM 工作空间名称、ID、slug。账户概览先呈现业务摘要和账户/租户/主区域，技术计数与来源新鲜度可折叠；计数只是本次回应可见条数。每块保留来源、区域、版本、生成/同步时间，陈旧和不完整警告不会折叠。缺失字段显示「来源未提供」，不补零；IM `not_found` 表示尚无关联来源账户，不当作工作空间为空。
+资源摘要、账户概览和按范围数据浏览共用同一组批准字段视图：Vault **租户级**已报告字节/对象用量、配额原值、桶名称引用、租户 ID/来源报告状态，以及 IM 工作空间名称、ID、slug。账户概览先呈现业务摘要和账户/租户/主区域，技术计数与来源新鲜度可折叠；计数只是本次回应可见条数。每块保留来源、区域、版本、生成/同步时间，陈旧和不完整警告不会折叠。缺失字段显示「来源未提供」，不补零；IM `not_found` 表示尚无关联来源账户，不当作工作空间为空。
 
 - 「刷新资源摘要」只重读 `/account-datasets` 与原 `/me/resources?consistency=eventual`；「刷新账户概览」只重读原 `/me`、目录和 `/me/overview`。两者不提交同步任务；需要任务时，进入「选择范围同步 / 导出」显式选择数据集并走原预览/确认。来源详情读取摘要后，下方独立命令区可用本次成功范围走同一预览/确认，不会自动准备或 Run。
 - 概览「按范围浏览」与数据页「返回账户概览」互通。数据浏览不自动查询：选定数据集后点击「读取账户数据」，只为本次提交范围展示摘要；未选数据集不冒充待同步或空结果。保留原 GET 留空即全部已注册数据集的兼容语义，但读取前后明确标注；这不是同步/导出的默认范围。改变条件清除展示并取消旧 GET，不自动重读；原迟到守卫仍生效。Bounded / Strong 可能刷新来源，不是全局事务或同一时点。
 - 其余已注册数据集目前只列投影元数据，明确「暂未提供业务字段视图」，不再通用展开 `data` JSON；不把未提供视图说成数据为空。管理员目标的数据浏览不借当前调用者自己的数据集资格判断另一个目标授权；服务端仍验证目标范围与当前权限。
-- 只映射已确认字段，不展开任意 source JSON。数值只显示非负安全整数，字节以 B 展示，不推测占比、剩余额度或零配额的无限制语义。引用最多显示/验证前50条；来源截断、页面截断及空投影分开说明。当前 HTTP 聚合没有来源 `coverage/complete` 证明，可见条数不是全量或全局总数。
+- 只映射已确认字段，不展开任意 source JSON。计数只显示非负安全整数，字节以 B 展示，不推测占比、剩余额度或零配额的无限制语义。引用最多显示/验证前50条；来源截断、页面截断及空投影分开说明。当前 HTTP 聚合没有来源 `coverage/complete` 证明，可见条数不是全量或全局总数。
 - 未接通、待同步、读取拒绝/资格未知、故障、陈旧、有效空引用分别呈现。连接启用、本地读取资格和来源资源 ACL 不互相推导；目录与额外技术边界移至可折叠区。只读摘要不创建 IM 账户，不操作 Vault 对象或复制 ACL。
+
+### Vault 租户状态：批准的本地投影视图
+
+`aero-vault.tenants` 追加在原用量、桶、工作空间摘要之后，不新增页面。资源页、账户概览与显式提交范围的数据结果共用 `ResourceSummaryPanel`；未选择此数据集不显示为已读取，管理员目标不借调用者自己的数据集资格作允许或拒绝。
+
+只映射 `items[].id` 与 `items[].status`，不借 `tenant_id`、`name`、别名或嵌套 `data` 补位。ID 是 Vault 原 opaque tenant ID，不是 account UUID、workspace 或 bucket。来源已知且活跃时报告 `active`，未查到租户行时报告 `unknown`；已知非 active 在来源边界拒绝，不返回 suspended/disabled/ban 等状态，也不能从403推断停用、从 unknown 推断人类身份关联。active 不是 Snaplink 身份状态、连接启用、健康或资源 grant。
+
+缺列表、坏列表/可见 ID、有效空列表、缺失/坏类型/不支持的状态分别提示；不支持的状态只显示固定文案，不回显任意状态或来源错误正文。沿用最多64快照、前50行验证/显示预算，重复快照、错来源及可见重复 ID 不当成功空列表；后缀明确未验证/展示，可见条数不是来源总数。保留来源/区域/版本/生成、同步与到期时间，以及 partial/stale/unavailable/截断警告；这些元数据与租户状态互不推导，不证明 coverage/complete、跨源同一时点或任务因果可见性。未接通、无投影、读取拒绝/故障与资格未知也保持独立。
+
+来源依据是 Aero Vault `aa60f7601ab48293dfec7b9d826b28dcb1da3ef2` 的公开 `GET /v1/internal/account-summary`，`internal/api/rest/account_summary.go` SHA-256 `1109d27ae626c889527e712594d49e092dc657fdc081b7c1431d3c291847b84f`（`accountSummaryDatasets/accountSummaryTenant`）；详见 [来源契约](../docs/contracts/source-account-summary.md)。这是版本化本地源码核对，**不是部署验收或来源启用**。仍只使用原本地 GET；显式刷新不 POST、不自动同步、不轮询或 fan-out，不提供 tenant/status 管理、来源登录或新 URL。
+
+独立 `vault-tenant-summary` fixture/data/harness/driver 接入原未过滤浏览器入口，合成 API 精确接收本场景全部 GET，case 与 visit 编号分离；涵盖状态、拒绝/未知资格、坏字段、截断、显式刷新及390px键盘。worker 不启动 Chrome，宿主控制器另行执行；fixture 不是真实 OIDC、来源/资源授权、存储或生产接受。
+
+### IM 通知：有界、无正文的本地收件摘要
+
+`aero-im.notifications` 复用资源/概览及显式 Data/Admin 结果的共享面板，不新增请求或页面。原四类 descriptor 的索引和顺序不变：默认资源/概览只有明确返回通知快照才增加此卡；目录、registered、源级错误本身不代表请求了通知。显式提交包含该数据集的范围但没返回快照时，保留待同步/未接通/拒绝/故障说明。未选数据集不显示为已读；普通空 datasets 的原 GET 兼容语义不扩大任何命令范围，管理员目标不借调用者 self 资格代判。
+
+只读精确根字段 `items/unread_count/truncated/source_account_status`；前50条通知仅展示 `notification_id/room_id/message_id/kind/actor_id/created_at/read_at/aggregate_count/importance_score`。ID 是 opaque 来源 ULID，不是账户 UUID，不猜别名或嵌套 data，不生成 IM 链接。类型固定映射 mention/reply/reaction/saved_search/aggregate_reply；actor_id 的 null、聚合数的 null/u32、有限 [0,1] 启发式重要度分别保留，不默认零。未读数是来源独立查询的 u64，浏览器只接受非负安全整数，不与可见行数/未读行数作等式验证，也不是全局同时点、来源总数或因果水位。
+
+时间依据 Aero IM `f6857f2c96931b13293aa206456b039db47ab0d3` 的公开 summary builder 实际序列化（详见[来源契约](../docs/contracts/source-account-summary.md)），**不是 Notification 结构的 RFC3339 字段属性**。只接受 `[year,ordinal_day,hour,minute,second,nanosecond,offset_hour,offset_minute,offset_second]` 九整数元组，验证公历闰年/ordinal/range/offset 同号后手工渲染；保留九位纳秒与原 offset，不用 JS Date 的毫秒/0–99年别名，也不猜字符串。`read_at:null` 才为来源报告未读，合法元组才报告已读；缺失/无效/不支持则状态未知。聚合元数据不补行时间。
+
+缺列表、有效空、坏字段/类型、不支持、unknown/unavailable、陈旧/部分结果各自提示，不展开正文、blocks、participant_id、ACL、凭据或任意 JSON。`source_account_status:not_found` 必须伴随空 items、unread_count:0、truncated:false，显示来源尚未关联，不显示正常未读零/空通知，不推断 Snaplink 身份停用，也不会 JIT 创建；active 不是 grant、连接启用或健康。最多64快照/前50行；重复快照、错来源、坏可见引用或重复通知 ID 不冒充成功空，后缀未验证/未展示不算总数。来源截断与本地显示截断分开说明，保留 source/version/generated_at/last_synced_at/expires_at，历史通知摘要不代表当前未读或操作资格。
+
+只重用原 eventual 本地 GET、显式刷新和原 generation/取消/卸载/迟到/范围守卫；不 POST、poll、sync、重试来源、fan-out、启用 connector 或提供已读/删除/批处理，通知处理仍由 IM 负责。`resource_authorization:unknown`、`authorization_version:unsupported` 不变。新增独立 `im-notification-summary` fixture 在原206个 checkpoint 后追加场景，case 与 visit 分离，覆盖坏/缺/迟到、选择/清除/取消、显式 GET 恢复与390px键盘；worker 不启动 Chrome，宿主执行另记。源码核对与本机合成 fixture 不是真实 OIDC、来源授权/部署、storage/WORM、retention/Legal Hold、跨区或生产接受。
 
 ## 来源与成员：选择原引用，读懂原范围
 
@@ -44,13 +68,35 @@
 
 这是当前账户的数据集范围，**不是按原生租户、工作空间或桶 ID 过滤**，也不是所选原生资源的详情/ACL。原生 ID 仅用于返回上下文，不进入读取参数；只有原 `GET /me/data?dataset=...&consistency=eventual`，不新建命令。摘要保留部分/陈旧/不可用与已批准字段；其他数据集仍只显示元数据。目录或读取失败只显式重读，不自动换范围。返回原来源范围再返回列表，不重读列表；返回/换当前账户范围或读取资格变化取消旧 GET，迟到内容不进入新范围，不把取消当回滚。选择/内容只在内存中，刷新不恢复或自动读取。普通数据浏览及管理员目标的原空选择/一致性契约不变。
 
+## 近期活动：本地页状态与显式刷新
+
+「近期活动」逐页显示本地聚合的部分结果、来源故障码、陈旧数据集和生成时间。未报告的状态保持未知；`partial=false`、无后续游标或成功空页都不证明来源完整、新鲜或全量为空。聚合 `generated_at` 与行内事件 `occurred_at` 分开，不把生成时间当事件时间或因果水位，也不展示正文、对象字节或任意 JSON。
+
+「刷新本地活动」只从原 `/me/activity` 首屏重读，每页最多50项，不同步或调用来源；成功后替换已看结果。后页故障保留已看行及原 cursor，只有显式重试才读取原页；失败刷新保留旧结果。取消/卸载或新读取替换后不采用旧响应。存在的坏 metadata 整页拒绝，包括被 JavaScript 规范化的 `24:00` 时间，不把坏页当空页；合法纳秒原字符串保留。
+
 ## 任务结果：范围、来源与原制品
+
+创建同步/导出任务前，原数据集选择器按来源分组，同时显示业务名称与精确 registry ID；初始无预选。「全选本组 / 清除本组」只有显式操作才改变该组，保留其他组选择，禁用状态不发送命令。组内选择仍提交原数据集名称集合，不扩展范围或授权；后续仍须原服务端预览、确认与回执恢复，不自动准备、执行或 Run。
 
 原任务列表进入详情（或 `#/jobs/<UUID>`）后，可直接看到中文状态、原数据集范围、逐来源摘要/失败/缺失结果，以及对账投影计数；没有来源结果不表示未执行，尝试次数不是百分比。账户导出分别列出投影、来源引用、成员关系引用计数、缺失数据集、覆盖/遍历与投影可用性；即使任务 `completed`，范围不完整也显著警告。审计导出显示本次窗口事实数和截断，不冒充完整历史。原请求/结果 JSON 降为默认折叠的脱敏诊断。
 
 制品生成/到期时间与下载条件在正文和确认框可见。已知到期、已消费/清理、元数据错目标/坏范围暂停下载；未提供计数不补零，坏类型不强转。历史任务缺有效期仅提示不能确认可用，仍可显式请求原端点，由服务端核原 TTL/指针及当前权限。页面本地时钟不是服务端时钟或 grant；确认时再次检查本地已知期限，不续期、不生成替代制品。收到一次性响应后本页禁再次消费，提示检查下载记录，不宣称文件已经写入磁盘；此内存标记不是跨刷新保证，服务端消费边界不变。
 
 可从结果进入当前资源摘要，或点击「按原 Request ID 核对审计」预填原筛选，无需手抄；当前资源页不是原导出时点。手机端列表/技术表保留可读列宽和局部横向滚动。受控 Chrome 验收包含列表→结果、原端点确认下载并核对合成制品字节、已知到期/处置/unknown/失败/截断/拒绝、GET 恢复及审计筛选；不替代真实来源、权限和制品服务验收。
+
+### 审计导出：显式下一有界窗口
+
+原 JobDetails 成功读取 `audit_export`、`completed/partially_completed`、`result.truncated:true` 且 `continuation_job_id` 精确等于原父 UUID 时，可点击「导出下一有界窗口」，输入精确原父 UUID 后另行确认。最终 handler 再核挂载、单在途、原成功读取、当前 `audit.export` **和** `audit.read`、原 self account/tenant/client/issuer 与主区域提示；与原下载/对账/metadata GET 协调。提示不是 grant，后端仍核当前 caller、原发起者、tenant/account/home、lease/fence/事务审计及来源 ACL。
+
+只调用原 `POST /audit/export`，body 仅原父 `continuation_job_id` 与稳定 `audit-export-continuation:<canonical parent UUID>` 键，header 同键；不接入不支持审计导出的 CommandIntent。规范非nil child UUID/Job 状态后，原 GET 再核 child 类型、account/tenant/actor、public request 父引用及原业务键，才给出 `#/jobs/<child UUID>` 原详情链接；不信创建响应的 `download_url`，不自动 Run/续批。每窗最多100,000事实且有原字节/时间预算，不代表完整历史；不重生成原制品、不重新 Put、不续原 TTL。到期或一次消费不证明来源没有后续窗口，也不授权复活旧制品。
+
+POST 前必须成功保存独立 localStorage 恢复指针：按原 verified 部署/issuer/client/tenant/account 的 SHA-256 隔离；仅父/已知 child UUID、稳定原业务键、原 actor/scope 绑定 hash 与处置标记，不存 token、确认输入、审计内容、cursor 或计划。v2 以父/绑定/unknown 或 child 为完整记录键，写入不可覆盖的规范事实；同键只能写相同字节，known 是追加而非替换 unknown，不同父不共享可变数组。恢复合并只向 known 前进；不同绑定/child 冲突保留原事实并阻断采用，已观察到的替换冲突另留不可变冲突标记。原 v1 数组（包括合法空数组）原样保留并阻断，不自动迁移、忽略或据此开放 POST。unknown、拒绝、坏回执、刷新/返回/撤权保指针；已准入 POST 不因取消 GET 或卸载而回滚。
+
+顺序准入预算仍为16个父/合并后8KiB；每 scope 扫描最多32条事实，每条512字符、键256字符，键和值按 UTF-16 双字节计最多64KiB；含所有 scope/无关数据的 localStorage 总键数超过512时不扫描、不开放新创建。枚举变化、损坏、超限、quota/禁用或丢写均失败关闭，不删除/淘汰/续 TTL，也不退化为仅内存。追加事实避免丢更新，不是浏览器事务、CAS 或全局容量预留；并发准入可能超过预算，已写事实全部保留，后续读取/写入阻断而不是返回“未提交”，没有无限扫描或自动重试。即时读回只检查丢写，不承担原子性。后端原父 durable key 仍是命令去重权威，不能代替本地指针安全。
+
+恢复必须显式点击且只 GET：已知 child 只查询原 ID；未知 child 从原 actor/tenant 列表起始页按原 opaque cursor 最多3页/150条，总读取预算15秒，核原绑定后再 GET 原 child。成功/拒绝/故障/空/未找到/扫描上限分别提示；未找到或后续未覆盖不证明未创建，不自动 POST、换键或无限扫描。没有新创建资格仍保只读恢复，GET 仍由后端授权；scope/client/home 变化、卸载、迟到 hash/GET 不进入新视图。
+
+独立 `audit-export-continuation` fixture/driver 已在原未过滤 `test:browser` 入口接线，保留全部继承场景；新 API 分支先于全局 GET-only 断言，仅允许验证过原父/body/派生键的一次 continuation POST。含正常/partial、精确确认、拒绝/未知资格、丢回应 reload 后 GET-only 原 cursor 恢复、错 child/错 scope、扫描上限与390px键盘。worker 不启动 Chrome；控制器宿主执行真实 Iris/Chrome，fixture 不是 live OIDC、来源、制品、retention/Legal Hold、跨区或生产接受。
 
 ## Operation：直接读懂步骤、补偿与下一步
 
@@ -214,7 +260,7 @@ AERO_BROWSER_ARTIFACT_DIR=/absolute/run/cycle/browser pnpm test:browser
 
 Operation 的手动刷新失败/显式恢复场景先独立加载终态基线，再注入读取故障；`requested` 等状态的自动 GET 可能合法地先取得故障回应、切换到错误视图，不能把这件事误当作手动按钮失效。自动 GET 故障另有真实浏览器场景，手动场景保留原 ID、单次 GET、显式重试和无命令断言；不靠加超时、sleep、force 点击或关闭生产轮询消除测试竞态。
 
-这是 `browser-fixtures/` 下的隔离入口：真实 Iris 组件、原 ResourcesPage / OverviewPage / ConnectionsPage / DataPage / AccountDataPanel / JobsPage / JobDetails / OperationsPage / OperationDetails / AuditPage 与 AeroIdClient，只有受控合成 API，不经过登录、不伪造 verified JWT/生产授权。随机非 JWT marker 仅在本次拦截 transport 内存中使用，不记录或持久化。fixture 不由生产 index 引用，也不进入正常生产构建。验收涵盖读用量/引用、显式本地刷新、概览→选择范围→读取摘要→返回/资源链接、清除选择不自动请求、原 GET 空范围兼容、诊断不展开未知字段、读取失败后显式恢复，以及空/缺失/故障/拒绝/未知资格、陈旧/截断和390px布局；不代表真实 Snaplink 登录、来源连通、资源授权或远端业务验收。Operation 场景另含列表→步骤/补偿结果→返回、unknown 原 GET、缺范围时动作暂停、审计拒绝/空查询与原 cursor 恢复、按原 ID 筛选及390px键盘诊断。新增继续操作场景仅对隔离合成 API 允许精确原路径/原键的显式 Run、Reconcile 和危险确认，验证结果采用与 GET-only 刷新；拒绝/未启用/异地主区域/坏范围不发命令，服务端拒绝不自动重试。原只读场景仍逐项禁止 POST。来源引用场景实测概览→两个独立引用列表→来源/成员原范围→返回、同文本ID不同scope、原cursor错误恢复、单列表刷新、缺失/不可用/空页/坏列表、当前资格拒绝/未知不查询及390px键盘详情/返回；只调用原GET、不展开data或发来源管理命令。任务导航场景实测列表选中→原链接→刷新→浏览器前进/后退→关闭后刷新、复制另一回执、列表故障下原详情仍可读、详情拒绝/NotFound 返回及390px键盘导航，全部只 GET；创建回执刷新也不重准备/执行。Operation 创建场景允许且验证原 `/command-intents` 准备和原意图 execute，演示勾选两来源→调整顺序→可读预览→精确确认→原回执；含390px键盘、高级坏范围/拒绝、丢回应刷新只 GET 原键/ID，禁止直接创建或自动 Run。来源摘要到任务场景独立接入 `scoped-account-task` fixture：显式读取同源范围→独立准备区→服务端预览→原 Job 路由，覆盖拒绝、来源未启用仅导出、prepare 丢回应 reload 后只按原键 GET、execute 丢回应只按原意图 ID GET（均采用原回执，不重准备/补执行/换键/续期）、清除读结果后 pending 仍可见及390px键盘；仍只验证隔离合成 API，不代表真实来源效果或生产身份。component/unit、受控 browser fixture 和 live browser/source 是三层独立证据；真实环境未提供时后者仍 `not_executed`。
+这是 `browser-fixtures/` 下的隔离入口：真实 Iris 组件、原 ResourcesPage / OverviewPage / ConnectionsPage / DataPage / AccountDataPanel / JobsPage / JobDetails / OperationsPage / OperationDetails / AuditPage 与 AeroIdClient，只有受控合成 API，不经过登录、不伪造 verified JWT/生产授权。随机非 JWT marker 仅在本次拦截 transport 内存中使用，不记录或持久化。fixture 不由生产 index 引用，也不进入正常生产构建。验收涵盖读用量/引用、显式本地刷新、概览→选择范围→读取摘要→返回/资源链接、清除选择不自动请求、原 GET 空范围兼容、诊断不展开未知字段、读取失败后显式恢复，以及空/缺失/故障/拒绝/未知资格、陈旧/截断和390px布局；不代表真实 Snaplink 登录、来源连通、资源授权或远端业务验收。Operation 场景另含列表→步骤/补偿结果→返回、unknown 原 GET、缺范围时动作暂停、审计拒绝/空查询与原 cursor 恢复、按原 ID 筛选及390px键盘诊断。新增继续操作场景仅对隔离合成 API 允许精确原路径/原键的显式 Run、Reconcile 和危险确认，验证结果采用与 GET-only 刷新；拒绝/未启用/异地主区域/坏范围不发命令，服务端拒绝不自动重试。原只读场景仍逐项禁止 POST。来源引用场景实测概览→两个独立引用列表→来源/成员原范围→返回、同文本ID不同scope、原cursor错误恢复、单列表刷新、缺失/不可用/空页/坏列表、当前资格拒绝/未知不查询及390px键盘详情/返回；只调用原GET、不展开data或发来源管理命令。任务导航场景实测列表选中→原链接→刷新→浏览器前进/后退→关闭后刷新、复制另一回执、列表故障下原详情仍可读、详情拒绝/NotFound 返回及390px键盘导航，全部只 GET；创建回执刷新也不重准备/执行。Operation 创建场景允许且验证原 `/command-intents` 准备和原意图 execute，演示勾选两来源→调整顺序→可读预览→精确确认→原回执；含390px键盘、高级坏范围/拒绝、丢回应刷新只 GET 原键/ID，禁止直接创建或自动 Run。来源摘要到任务场景独立接入 `scoped-account-task` fixture：显式读取同源范围→独立准备区→服务端预览→原 Job 路由，覆盖拒绝、来源未启用仅导出、prepare 丢回应 reload 后只按原键 GET、execute 丢回应只按原意图 ID GET（均采用原回执，不重准备/补执行/换键/续期）、清除读结果后 pending 仍可见及390px键盘；仍只验证隔离合成 API，不代表真实来源效果或生产身份。任务范围选择场景独立接入 `dataset-selection` fixture：原 JobsPage 按发布来源分组，业务名与精确 registry ID 并列显示，组内全选/清除仅改变本组并保留其他组选择；覆盖初始无预选、键盘、390px、pending 禁用不发送及只读取原目录/能力/任务列表。该场景只导出 `runDatasetSelectionScenarios` 供原 `test-browser` 入口统一接线，不执行来源同步、导出或命令。component/unit、受控 browser fixture 和 live browser/source 是三层独立证据；真实环境未提供时后者仍 `not_executed`。
 
 `pnpm dev:iris` 会在当前工作站直接解析 `~/iris-ui/packages/*/src`，适合组件库与产品 UI
 联调；`pnpm build` 使用 lockfile 固定的已发布 Iris 包，因此 CI 和容器不依赖个人目录。

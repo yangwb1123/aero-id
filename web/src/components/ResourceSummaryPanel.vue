@@ -37,6 +37,19 @@ const summaries = computed(() =>
           租户级用量，不是当前个人用量。B 表示字节；配额 0
           仅为来源原值，不推断无限制或剩余额度。
         </p>
+        <p v-if="summary.kind === 'tenants'" class="muted">
+          租户 ID 是 Vault 的原生不透明标识，不是账户 UUID、工作空间或桶。
+          active / unknown 仅为 Vault 报告的租户状态，不是 Snaplink 身份状态，
+          不证明连接已启用、来源健康或资源授权；unknown
+          不能推断人类身份关联关系，读取拒绝也不表示租户停用。
+        </p>
+        <p v-if="summary.kind === 'notifications'" class="muted">
+          仅无正文通知引用：ID 是 IM 原生不透明 ULID，不是账户 UUID。 active
+          仅为 IM 报告，不证明连接启用、健康或资源授权。
+          重要度是来源启发式，不是优先级或授权权威；聚合数不补默认值。
+          行时间保留来源纳秒与 offset，与聚合生成时间独立。 通知处理仍由 IM
+          负责；此处不提供已读、删除或批量操作，也不生成来源链接。
+        </p>
         <IrisAlert
           v-for="warning in summary.warnings"
           :key="warning"
@@ -91,6 +104,45 @@ const summaries = computed(() =>
             </tbody>
           </table>
         </div>
+        <ul
+          v-if="summary.kind === 'tenants' && summary.tenants.length"
+          class="resource-tenants"
+          aria-label="Vault 来源报告的租户记录"
+        >
+          <li v-for="tenant in summary.tenants" :key="tenant.id">
+            <dl>
+              <div>
+                <dt>来源租户 ID</dt>
+                <dd>
+                  <code>{{ tenant.id }}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>来源报告的租户状态</dt>
+                <dd>{{ tenant.status }}</dd>
+              </div>
+            </dl>
+          </li>
+        </ul>
+        <ul
+          v-if="
+            summary.kind === 'notifications' && summary.notifications.length
+          "
+          class="resource-notifications"
+          aria-label="IM 来源报告的通知引用"
+        >
+          <li
+            v-for="notification in summary.notifications"
+            :key="notification.id"
+          >
+            <dl>
+              <div v-for="field in notification.fields" :key="field.label">
+                <dt>{{ field.label }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            </dl>
+          </li>
+        </ul>
         <dl v-if="summary.metadata.length" class="resource-metadata">
           <div v-for="field in summary.metadata" :key="field.label">
             <dt>{{ field.label }}</dt>
@@ -170,6 +222,38 @@ const summaries = computed(() =>
 }
 .resource-buckets li {
   margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.resource-tenants,
+.resource-notifications {
+  list-style: none;
+  padding: 0;
+}
+.resource-tenants li,
+.resource-notifications li {
+  border-block-end: 1px solid var(--iris-border);
+  padding-block: 8px;
+}
+.resource-tenants dl,
+.resource-notifications dl {
+  margin: 0;
+}
+.resource-notifications dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 0 12px;
+}
+.resource-notifications dl > div {
+  min-width: 0;
+}
+.resource-tenants dt,
+.resource-notifications dt {
+  color: var(--iris-muted);
+  font-size: 13px;
+}
+.resource-tenants dd,
+.resource-notifications dd {
+  margin: 4px 0 12px;
   overflow-wrap: anywhere;
 }
 .resource-list-summary,

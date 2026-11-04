@@ -7836,6 +7836,282 @@ func (x *ListAuditFactsResponse) GetNextCursor() string {
 	return ""
 }
 
+type VerifyAuditChainPageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Partition     string                 `protobuf:"bytes,2,opt,name=partition,proto3" json:"partition,omitempty"`
+	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Cursor        string                 `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifyAuditChainPageRequest) Reset() {
+	*x = VerifyAuditChainPageRequest{}
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[142]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifyAuditChainPageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifyAuditChainPageRequest) ProtoMessage() {}
+
+func (x *VerifyAuditChainPageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[142]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifyAuditChainPageRequest.ProtoReflect.Descriptor instead.
+func (*VerifyAuditChainPageRequest) Descriptor() ([]byte, []int) {
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{142}
+}
+
+func (x *VerifyAuditChainPageRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *VerifyAuditChainPageRequest) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
+}
+
+func (x *VerifyAuditChainPageRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *VerifyAuditChainPageRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+type AuditVerificationHead struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ChainSequence    int64                  `protobuf:"varint,2,opt,name=chain_sequence,json=chainSequence,proto3" json:"chain_sequence,omitempty"`
+	RecordHash       string                 `protobuf:"bytes,3,opt,name=record_hash,json=recordHash,proto3" json:"record_hash,omitempty"`
+	SignatureVersion int32                  `protobuf:"varint,4,opt,name=signature_version,json=signatureVersion,proto3" json:"signature_version,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AuditVerificationHead) Reset() {
+	*x = AuditVerificationHead{}
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[143]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditVerificationHead) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditVerificationHead) ProtoMessage() {}
+
+func (x *AuditVerificationHead) ProtoReflect() protoreflect.Message {
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[143]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditVerificationHead.ProtoReflect.Descriptor instead.
+func (*AuditVerificationHead) Descriptor() ([]byte, []int) {
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{143}
+}
+
+func (x *AuditVerificationHead) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AuditVerificationHead) GetChainSequence() int64 {
+	if x != nil {
+		return x.ChainSequence
+	}
+	return 0
+}
+
+func (x *AuditVerificationHead) GetRecordHash() string {
+	if x != nil {
+		return x.RecordHash
+	}
+	return ""
+}
+
+func (x *AuditVerificationHead) GetSignatureVersion() int32 {
+	if x != nil {
+		return x.SignatureVersion
+	}
+	return 0
+}
+
+type VerifyAuditChainPageResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Source            string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Partition         string                 `protobuf:"bytes,2,opt,name=partition,proto3" json:"partition,omitempty"`
+	Head              *AuditVerificationHead `protobuf:"bytes,3,opt,name=head,proto3" json:"head,omitempty"`
+	Last              *AuditVerificationHead `protobuf:"bytes,4,opt,name=last,proto3" json:"last,omitempty"`
+	PageStartSequence int64                  `protobuf:"varint,5,opt,name=page_start_sequence,json=pageStartSequence,proto3" json:"page_start_sequence,omitempty"`
+	PageCount         int64                  `protobuf:"varint,6,opt,name=page_count,json=pageCount,proto3" json:"page_count,omitempty"`
+	VerifiedCount     int64                  `protobuf:"varint,7,opt,name=verified_count,json=verifiedCount,proto3" json:"verified_count,omitempty"`
+	Limit             int32                  `protobuf:"varint,8,opt,name=limit,proto3" json:"limit,omitempty"`
+	NextCursor        string                 `protobuf:"bytes,9,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	Complete          bool                   `protobuf:"varint,10,opt,name=complete,proto3" json:"complete,omitempty"`
+	Verified          bool                   `protobuf:"varint,11,opt,name=verified,proto3" json:"verified,omitempty"`
+	Empty             bool                   `protobuf:"varint,12,opt,name=empty,proto3" json:"empty,omitempty"`
+	Status            string                 `protobuf:"bytes,13,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *VerifyAuditChainPageResponse) Reset() {
+	*x = VerifyAuditChainPageResponse{}
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[144]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifyAuditChainPageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifyAuditChainPageResponse) ProtoMessage() {}
+
+func (x *VerifyAuditChainPageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[144]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifyAuditChainPageResponse.ProtoReflect.Descriptor instead.
+func (*VerifyAuditChainPageResponse) Descriptor() ([]byte, []int) {
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{144}
+}
+
+func (x *VerifyAuditChainPageResponse) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *VerifyAuditChainPageResponse) GetPartition() string {
+	if x != nil {
+		return x.Partition
+	}
+	return ""
+}
+
+func (x *VerifyAuditChainPageResponse) GetHead() *AuditVerificationHead {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
+func (x *VerifyAuditChainPageResponse) GetLast() *AuditVerificationHead {
+	if x != nil {
+		return x.Last
+	}
+	return nil
+}
+
+func (x *VerifyAuditChainPageResponse) GetPageStartSequence() int64 {
+	if x != nil {
+		return x.PageStartSequence
+	}
+	return 0
+}
+
+func (x *VerifyAuditChainPageResponse) GetPageCount() int64 {
+	if x != nil {
+		return x.PageCount
+	}
+	return 0
+}
+
+func (x *VerifyAuditChainPageResponse) GetVerifiedCount() int64 {
+	if x != nil {
+		return x.VerifiedCount
+	}
+	return 0
+}
+
+func (x *VerifyAuditChainPageResponse) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *VerifyAuditChainPageResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+func (x *VerifyAuditChainPageResponse) GetComplete() bool {
+	if x != nil {
+		return x.Complete
+	}
+	return false
+}
+
+func (x *VerifyAuditChainPageResponse) GetVerified() bool {
+	if x != nil {
+		return x.Verified
+	}
+	return false
+}
+
+func (x *VerifyAuditChainPageResponse) GetEmpty() bool {
+	if x != nil {
+		return x.Empty
+	}
+	return false
+}
+
+func (x *VerifyAuditChainPageResponse) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
 // ---- durable cross-source operations ----
 type OperationStep struct {
 	state                         protoimpl.MessageState `protogen:"open.v1"`
@@ -7865,7 +8141,7 @@ type OperationStep struct {
 
 func (x *OperationStep) Reset() {
 	*x = OperationStep{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[142]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7877,7 +8153,7 @@ func (x *OperationStep) String() string {
 func (*OperationStep) ProtoMessage() {}
 
 func (x *OperationStep) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[142]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7890,7 +8166,7 @@ func (x *OperationStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperationStep.ProtoReflect.Descriptor instead.
 func (*OperationStep) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{142}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *OperationStep) GetId() string {
@@ -8058,7 +8334,7 @@ type Operation struct {
 
 func (x *Operation) Reset() {
 	*x = Operation{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[143]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8070,7 +8346,7 @@ func (x *Operation) String() string {
 func (*Operation) ProtoMessage() {}
 
 func (x *Operation) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[143]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8083,7 +8359,7 @@ func (x *Operation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Operation.ProtoReflect.Descriptor instead.
 func (*Operation) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{143}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *Operation) GetOperationId() string {
@@ -8219,7 +8495,7 @@ type CreateOperationRequest struct {
 
 func (x *CreateOperationRequest) Reset() {
 	*x = CreateOperationRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[144]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8231,7 +8507,7 @@ func (x *CreateOperationRequest) String() string {
 func (*CreateOperationRequest) ProtoMessage() {}
 
 func (x *CreateOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[144]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8244,7 +8520,7 @@ func (x *CreateOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOperationRequest.ProtoReflect.Descriptor instead.
 func (*CreateOperationRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{144}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *CreateOperationRequest) GetAccountId() string {
@@ -8298,7 +8574,7 @@ type CreateOperationResponse struct {
 
 func (x *CreateOperationResponse) Reset() {
 	*x = CreateOperationResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[145]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8310,7 +8586,7 @@ func (x *CreateOperationResponse) String() string {
 func (*CreateOperationResponse) ProtoMessage() {}
 
 func (x *CreateOperationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[145]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8323,7 +8599,7 @@ func (x *CreateOperationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOperationResponse.ProtoReflect.Descriptor instead.
 func (*CreateOperationResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{145}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *CreateOperationResponse) GetOperation() *Operation {
@@ -8342,7 +8618,7 @@ type GetOperationRequest struct {
 
 func (x *GetOperationRequest) Reset() {
 	*x = GetOperationRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[146]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8354,7 +8630,7 @@ func (x *GetOperationRequest) String() string {
 func (*GetOperationRequest) ProtoMessage() {}
 
 func (x *GetOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[146]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8367,7 +8643,7 @@ func (x *GetOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOperationRequest.ProtoReflect.Descriptor instead.
 func (*GetOperationRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{146}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *GetOperationRequest) GetOperationId() string {
@@ -8386,7 +8662,7 @@ type GetOperationResponse struct {
 
 func (x *GetOperationResponse) Reset() {
 	*x = GetOperationResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[147]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8398,7 +8674,7 @@ func (x *GetOperationResponse) String() string {
 func (*GetOperationResponse) ProtoMessage() {}
 
 func (x *GetOperationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[147]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8411,7 +8687,7 @@ func (x *GetOperationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOperationResponse.ProtoReflect.Descriptor instead.
 func (*GetOperationResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{147}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *GetOperationResponse) GetOperation() *Operation {
@@ -8430,7 +8706,7 @@ type ListOperationsRequest struct {
 
 func (x *ListOperationsRequest) Reset() {
 	*x = ListOperationsRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[148]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8442,7 +8718,7 @@ func (x *ListOperationsRequest) String() string {
 func (*ListOperationsRequest) ProtoMessage() {}
 
 func (x *ListOperationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[148]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8455,7 +8731,7 @@ func (x *ListOperationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOperationsRequest.ProtoReflect.Descriptor instead.
 func (*ListOperationsRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{148}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *ListOperationsRequest) GetPage() *Page {
@@ -8475,7 +8751,7 @@ type ListOperationsResponse struct {
 
 func (x *ListOperationsResponse) Reset() {
 	*x = ListOperationsResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[149]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8487,7 +8763,7 @@ func (x *ListOperationsResponse) String() string {
 func (*ListOperationsResponse) ProtoMessage() {}
 
 func (x *ListOperationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[149]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8500,7 +8776,7 @@ func (x *ListOperationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOperationsResponse.ProtoReflect.Descriptor instead.
 func (*ListOperationsResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{149}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *ListOperationsResponse) GetOperations() []*Operation {
@@ -8527,7 +8803,7 @@ type RunOperationRequest struct {
 
 func (x *RunOperationRequest) Reset() {
 	*x = RunOperationRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[150]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8539,7 +8815,7 @@ func (x *RunOperationRequest) String() string {
 func (*RunOperationRequest) ProtoMessage() {}
 
 func (x *RunOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[150]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8552,7 +8828,7 @@ func (x *RunOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunOperationRequest.ProtoReflect.Descriptor instead.
 func (*RunOperationRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{150}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *RunOperationRequest) GetOperationId() string {
@@ -8578,7 +8854,7 @@ type RunOperationResponse struct {
 
 func (x *RunOperationResponse) Reset() {
 	*x = RunOperationResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[151]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8590,7 +8866,7 @@ func (x *RunOperationResponse) String() string {
 func (*RunOperationResponse) ProtoMessage() {}
 
 func (x *RunOperationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[151]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8603,7 +8879,7 @@ func (x *RunOperationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunOperationResponse.ProtoReflect.Descriptor instead.
 func (*RunOperationResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{151}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *RunOperationResponse) GetOperation() *Operation {
@@ -8623,7 +8899,7 @@ type ReconcileOperationRequest struct {
 
 func (x *ReconcileOperationRequest) Reset() {
 	*x = ReconcileOperationRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[152]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8635,7 +8911,7 @@ func (x *ReconcileOperationRequest) String() string {
 func (*ReconcileOperationRequest) ProtoMessage() {}
 
 func (x *ReconcileOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[152]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8648,7 +8924,7 @@ func (x *ReconcileOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileOperationRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileOperationRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{152}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *ReconcileOperationRequest) GetOperationId() string {
@@ -8674,7 +8950,7 @@ type ReconcileOperationResponse struct {
 
 func (x *ReconcileOperationResponse) Reset() {
 	*x = ReconcileOperationResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[153]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8686,7 +8962,7 @@ func (x *ReconcileOperationResponse) String() string {
 func (*ReconcileOperationResponse) ProtoMessage() {}
 
 func (x *ReconcileOperationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[153]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8699,7 +8975,7 @@ func (x *ReconcileOperationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileOperationResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileOperationResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{153}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *ReconcileOperationResponse) GetOperation() *Operation {
@@ -8725,7 +9001,7 @@ type CallbackSubscription struct {
 
 func (x *CallbackSubscription) Reset() {
 	*x = CallbackSubscription{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[154]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8737,7 +9013,7 @@ func (x *CallbackSubscription) String() string {
 func (*CallbackSubscription) ProtoMessage() {}
 
 func (x *CallbackSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[154]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8750,7 +9026,7 @@ func (x *CallbackSubscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallbackSubscription.ProtoReflect.Descriptor instead.
 func (*CallbackSubscription) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{154}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *CallbackSubscription) GetId() string {
@@ -8813,7 +9089,7 @@ type RegisterCallbackRequest struct {
 
 func (x *RegisterCallbackRequest) Reset() {
 	*x = RegisterCallbackRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[155]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8825,7 +9101,7 @@ func (x *RegisterCallbackRequest) String() string {
 func (*RegisterCallbackRequest) ProtoMessage() {}
 
 func (x *RegisterCallbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[155]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8838,7 +9114,7 @@ func (x *RegisterCallbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterCallbackRequest.ProtoReflect.Descriptor instead.
 func (*RegisterCallbackRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{155}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *RegisterCallbackRequest) GetEndpoint() string {
@@ -8872,7 +9148,7 @@ type RegisterCallbackResponse struct {
 
 func (x *RegisterCallbackResponse) Reset() {
 	*x = RegisterCallbackResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[156]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8884,7 +9160,7 @@ func (x *RegisterCallbackResponse) String() string {
 func (*RegisterCallbackResponse) ProtoMessage() {}
 
 func (x *RegisterCallbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[156]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8897,7 +9173,7 @@ func (x *RegisterCallbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterCallbackResponse.ProtoReflect.Descriptor instead.
 func (*RegisterCallbackResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{156}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *RegisterCallbackResponse) GetSubscription() *CallbackSubscription {
@@ -8923,7 +9199,7 @@ type ListCallbacksRequest struct {
 
 func (x *ListCallbacksRequest) Reset() {
 	*x = ListCallbacksRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[157]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8935,7 +9211,7 @@ func (x *ListCallbacksRequest) String() string {
 func (*ListCallbacksRequest) ProtoMessage() {}
 
 func (x *ListCallbacksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[157]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8948,7 +9224,7 @@ func (x *ListCallbacksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCallbacksRequest.ProtoReflect.Descriptor instead.
 func (*ListCallbacksRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{157}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *ListCallbacksRequest) GetPage() *Page {
@@ -8968,7 +9244,7 @@ type ListCallbacksResponse struct {
 
 func (x *ListCallbacksResponse) Reset() {
 	*x = ListCallbacksResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[158]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8980,7 +9256,7 @@ func (x *ListCallbacksResponse) String() string {
 func (*ListCallbacksResponse) ProtoMessage() {}
 
 func (x *ListCallbacksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[158]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8993,7 +9269,7 @@ func (x *ListCallbacksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCallbacksResponse.ProtoReflect.Descriptor instead.
 func (*ListCallbacksResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{158}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *ListCallbacksResponse) GetSubscriptions() []*CallbackSubscription {
@@ -9019,7 +9295,7 @@ type DeleteCallbackRequest struct {
 
 func (x *DeleteCallbackRequest) Reset() {
 	*x = DeleteCallbackRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[159]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9031,7 +9307,7 @@ func (x *DeleteCallbackRequest) String() string {
 func (*DeleteCallbackRequest) ProtoMessage() {}
 
 func (x *DeleteCallbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[159]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9044,7 +9320,7 @@ func (x *DeleteCallbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCallbackRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCallbackRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{159}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *DeleteCallbackRequest) GetId() string {
@@ -9062,7 +9338,7 @@ type DeleteCallbackResponse struct {
 
 func (x *DeleteCallbackResponse) Reset() {
 	*x = DeleteCallbackResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[160]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9074,7 +9350,7 @@ func (x *DeleteCallbackResponse) String() string {
 func (*DeleteCallbackResponse) ProtoMessage() {}
 
 func (x *DeleteCallbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[160]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9087,7 +9363,7 @@ func (x *DeleteCallbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCallbackResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCallbackResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{160}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{163}
 }
 
 type ReplayCallbackDeliveryRequest struct {
@@ -9099,7 +9375,7 @@ type ReplayCallbackDeliveryRequest struct {
 
 func (x *ReplayCallbackDeliveryRequest) Reset() {
 	*x = ReplayCallbackDeliveryRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[161]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9111,7 +9387,7 @@ func (x *ReplayCallbackDeliveryRequest) String() string {
 func (*ReplayCallbackDeliveryRequest) ProtoMessage() {}
 
 func (x *ReplayCallbackDeliveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[161]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9124,7 +9400,7 @@ func (x *ReplayCallbackDeliveryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplayCallbackDeliveryRequest.ProtoReflect.Descriptor instead.
 func (*ReplayCallbackDeliveryRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{161}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *ReplayCallbackDeliveryRequest) GetId() string {
@@ -9142,7 +9418,7 @@ type ReplayCallbackDeliveryResponse struct {
 
 func (x *ReplayCallbackDeliveryResponse) Reset() {
 	*x = ReplayCallbackDeliveryResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[162]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9154,7 +9430,7 @@ func (x *ReplayCallbackDeliveryResponse) String() string {
 func (*ReplayCallbackDeliveryResponse) ProtoMessage() {}
 
 func (x *ReplayCallbackDeliveryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[162]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9167,7 +9443,7 @@ func (x *ReplayCallbackDeliveryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplayCallbackDeliveryResponse.ProtoReflect.Descriptor instead.
 func (*ReplayCallbackDeliveryResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{162}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{165}
 }
 
 // Current local delivery metadata only, not payload/response/secret or history.
@@ -9194,7 +9470,7 @@ type CallbackDeliveryMetadata struct {
 
 func (x *CallbackDeliveryMetadata) Reset() {
 	*x = CallbackDeliveryMetadata{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[163]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9206,7 +9482,7 @@ func (x *CallbackDeliveryMetadata) String() string {
 func (*CallbackDeliveryMetadata) ProtoMessage() {}
 
 func (x *CallbackDeliveryMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[163]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9219,7 +9495,7 @@ func (x *CallbackDeliveryMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallbackDeliveryMetadata.ProtoReflect.Descriptor instead.
 func (*CallbackDeliveryMetadata) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{163}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *CallbackDeliveryMetadata) GetId() string {
@@ -9338,7 +9614,7 @@ type ListCallbackDeliveriesRequest struct {
 
 func (x *ListCallbackDeliveriesRequest) Reset() {
 	*x = ListCallbackDeliveriesRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[164]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9350,7 +9626,7 @@ func (x *ListCallbackDeliveriesRequest) String() string {
 func (*ListCallbackDeliveriesRequest) ProtoMessage() {}
 
 func (x *ListCallbackDeliveriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[164]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9363,7 +9639,7 @@ func (x *ListCallbackDeliveriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCallbackDeliveriesRequest.ProtoReflect.Descriptor instead.
 func (*ListCallbackDeliveriesRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{164}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *ListCallbackDeliveriesRequest) GetSubscriptionId() string {
@@ -9397,7 +9673,7 @@ type ListCallbackDeliveriesResponse struct {
 
 func (x *ListCallbackDeliveriesResponse) Reset() {
 	*x = ListCallbackDeliveriesResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[165]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9409,7 +9685,7 @@ func (x *ListCallbackDeliveriesResponse) String() string {
 func (*ListCallbackDeliveriesResponse) ProtoMessage() {}
 
 func (x *ListCallbackDeliveriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[165]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9422,7 +9698,7 @@ func (x *ListCallbackDeliveriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCallbackDeliveriesResponse.ProtoReflect.Descriptor instead.
 func (*ListCallbackDeliveriesResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{165}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *ListCallbackDeliveriesResponse) GetDeliveries() []*CallbackDeliveryMetadata {
@@ -9449,7 +9725,7 @@ type GetCallbackDeliveryRequest struct {
 
 func (x *GetCallbackDeliveryRequest) Reset() {
 	*x = GetCallbackDeliveryRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[166]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9461,7 +9737,7 @@ func (x *GetCallbackDeliveryRequest) String() string {
 func (*GetCallbackDeliveryRequest) ProtoMessage() {}
 
 func (x *GetCallbackDeliveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[166]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9474,7 +9750,7 @@ func (x *GetCallbackDeliveryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCallbackDeliveryRequest.ProtoReflect.Descriptor instead.
 func (*GetCallbackDeliveryRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{166}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *GetCallbackDeliveryRequest) GetSubscriptionId() string {
@@ -9500,7 +9776,7 @@ type GetCallbackDeliveryResponse struct {
 
 func (x *GetCallbackDeliveryResponse) Reset() {
 	*x = GetCallbackDeliveryResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[167]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9512,7 +9788,7 @@ func (x *GetCallbackDeliveryResponse) String() string {
 func (*GetCallbackDeliveryResponse) ProtoMessage() {}
 
 func (x *GetCallbackDeliveryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[167]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9525,7 +9801,7 @@ func (x *GetCallbackDeliveryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCallbackDeliveryResponse.ProtoReflect.Descriptor instead.
 func (*GetCallbackDeliveryResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{167}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *GetCallbackDeliveryResponse) GetDelivery() *CallbackDeliveryMetadata {
@@ -9560,7 +9836,7 @@ type SyncJob struct {
 
 func (x *SyncJob) Reset() {
 	*x = SyncJob{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[168]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9572,7 +9848,7 @@ func (x *SyncJob) String() string {
 func (*SyncJob) ProtoMessage() {}
 
 func (x *SyncJob) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[168]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9585,7 +9861,7 @@ func (x *SyncJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncJob.ProtoReflect.Descriptor instead.
 func (*SyncJob) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{168}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *SyncJob) GetId() string {
@@ -9712,7 +9988,7 @@ type CreateSyncJobRequest struct {
 
 func (x *CreateSyncJobRequest) Reset() {
 	*x = CreateSyncJobRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[169]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9724,7 +10000,7 @@ func (x *CreateSyncJobRequest) String() string {
 func (*CreateSyncJobRequest) ProtoMessage() {}
 
 func (x *CreateSyncJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[169]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9737,7 +10013,7 @@ func (x *CreateSyncJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSyncJobRequest.ProtoReflect.Descriptor instead.
 func (*CreateSyncJobRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{169}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *CreateSyncJobRequest) GetAccountId() string {
@@ -9777,7 +10053,7 @@ type CreateSyncJobResponse struct {
 
 func (x *CreateSyncJobResponse) Reset() {
 	*x = CreateSyncJobResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[170]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9789,7 +10065,7 @@ func (x *CreateSyncJobResponse) String() string {
 func (*CreateSyncJobResponse) ProtoMessage() {}
 
 func (x *CreateSyncJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[170]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9802,7 +10078,7 @@ func (x *CreateSyncJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSyncJobResponse.ProtoReflect.Descriptor instead.
 func (*CreateSyncJobResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{170}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *CreateSyncJobResponse) GetJob() *SyncJob {
@@ -9821,7 +10097,7 @@ type GetSyncJobRequest struct {
 
 func (x *GetSyncJobRequest) Reset() {
 	*x = GetSyncJobRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[171]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9833,7 +10109,7 @@ func (x *GetSyncJobRequest) String() string {
 func (*GetSyncJobRequest) ProtoMessage() {}
 
 func (x *GetSyncJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[171]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9846,7 +10122,7 @@ func (x *GetSyncJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSyncJobRequest.ProtoReflect.Descriptor instead.
 func (*GetSyncJobRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{171}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *GetSyncJobRequest) GetId() string {
@@ -9865,7 +10141,7 @@ type GetSyncJobResponse struct {
 
 func (x *GetSyncJobResponse) Reset() {
 	*x = GetSyncJobResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[172]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9877,7 +10153,7 @@ func (x *GetSyncJobResponse) String() string {
 func (*GetSyncJobResponse) ProtoMessage() {}
 
 func (x *GetSyncJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[172]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9890,7 +10166,7 @@ func (x *GetSyncJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSyncJobResponse.ProtoReflect.Descriptor instead.
 func (*GetSyncJobResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{172}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *GetSyncJobResponse) GetJob() *SyncJob {
@@ -9909,7 +10185,7 @@ type ListSyncJobsRequest struct {
 
 func (x *ListSyncJobsRequest) Reset() {
 	*x = ListSyncJobsRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[173]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9921,7 +10197,7 @@ func (x *ListSyncJobsRequest) String() string {
 func (*ListSyncJobsRequest) ProtoMessage() {}
 
 func (x *ListSyncJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[173]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9934,7 +10210,7 @@ func (x *ListSyncJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSyncJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListSyncJobsRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{173}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *ListSyncJobsRequest) GetPage() *Page {
@@ -9954,7 +10230,7 @@ type ListSyncJobsResponse struct {
 
 func (x *ListSyncJobsResponse) Reset() {
 	*x = ListSyncJobsResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[174]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9966,7 +10242,7 @@ func (x *ListSyncJobsResponse) String() string {
 func (*ListSyncJobsResponse) ProtoMessage() {}
 
 func (x *ListSyncJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[174]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9979,7 +10255,7 @@ func (x *ListSyncJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSyncJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListSyncJobsResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{174}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *ListSyncJobsResponse) GetJobs() []*SyncJob {
@@ -10006,7 +10282,7 @@ type ReconcileSyncJobRequest struct {
 
 func (x *ReconcileSyncJobRequest) Reset() {
 	*x = ReconcileSyncJobRequest{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[175]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10018,7 +10294,7 @@ func (x *ReconcileSyncJobRequest) String() string {
 func (*ReconcileSyncJobRequest) ProtoMessage() {}
 
 func (x *ReconcileSyncJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[175]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10031,7 +10307,7 @@ func (x *ReconcileSyncJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileSyncJobRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileSyncJobRequest) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{175}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *ReconcileSyncJobRequest) GetId() string {
@@ -10057,7 +10333,7 @@ type ReconcileSyncJobResponse struct {
 
 func (x *ReconcileSyncJobResponse) Reset() {
 	*x = ReconcileSyncJobResponse{}
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[176]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10069,7 +10345,7 @@ func (x *ReconcileSyncJobResponse) String() string {
 func (*ReconcileSyncJobResponse) ProtoMessage() {}
 
 func (x *ReconcileSyncJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aero_id_v1_aero_id_proto_msgTypes[176]
+	mi := &file_aero_id_v1_aero_id_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10082,7 +10358,7 @@ func (x *ReconcileSyncJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileSyncJobResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileSyncJobResponse) Descriptor() ([]byte, []int) {
-	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{176}
+	return file_aero_id_v1_aero_id_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *ReconcileSyncJobResponse) GetJob() *SyncJob {
@@ -10697,7 +10973,35 @@ const file_aero_id_v1_aero_id_proto_rawDesc = "" +
 	"\x16ListAuditFactsResponse\x12-\n" +
 	"\x06events\x18\x01 \x03(\v2\x15.aero_id.v1.AuditFactR\x06events\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\xb4\a\n" +
+	"nextCursor\"\x81\x01\n" +
+	"\x1bVerifyAuditChainPageRequest\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x1c\n" +
+	"\tpartition\x18\x02 \x01(\tR\tpartition\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06cursor\x18\x04 \x01(\tR\x06cursor\"\x9c\x01\n" +
+	"\x15AuditVerificationHead\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
+	"\x0echain_sequence\x18\x02 \x01(\x03R\rchainSequence\x12\x1f\n" +
+	"\vrecord_hash\x18\x03 \x01(\tR\n" +
+	"recordHash\x12+\n" +
+	"\x11signature_version\x18\x04 \x01(\x05R\x10signatureVersion\"\xd5\x03\n" +
+	"\x1cVerifyAuditChainPageResponse\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x1c\n" +
+	"\tpartition\x18\x02 \x01(\tR\tpartition\x125\n" +
+	"\x04head\x18\x03 \x01(\v2!.aero_id.v1.AuditVerificationHeadR\x04head\x125\n" +
+	"\x04last\x18\x04 \x01(\v2!.aero_id.v1.AuditVerificationHeadR\x04last\x12.\n" +
+	"\x13page_start_sequence\x18\x05 \x01(\x03R\x11pageStartSequence\x12\x1d\n" +
+	"\n" +
+	"page_count\x18\x06 \x01(\x03R\tpageCount\x12%\n" +
+	"\x0everified_count\x18\a \x01(\x03R\rverifiedCount\x12\x14\n" +
+	"\x05limit\x18\b \x01(\x05R\x05limit\x12\x1f\n" +
+	"\vnext_cursor\x18\t \x01(\tR\n" +
+	"nextCursor\x12\x1a\n" +
+	"\bcomplete\x18\n" +
+	" \x01(\bR\bcomplete\x12\x1a\n" +
+	"\bverified\x18\v \x01(\bR\bverified\x12\x14\n" +
+	"\x05empty\x18\f \x01(\bR\x05empty\x12\x16\n" +
+	"\x06status\x18\r \x01(\tR\x06status\"\xb4\a\n" +
 	"\rOperationStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bstep_key\x18\x02 \x01(\tR\astepKey\x12\x16\n" +
@@ -10967,9 +11271,10 @@ const file_aero_id_v1_aero_id_proto_rawDesc = "" +
 	"\fListAccounts\x12\x1f.aero_id.v1.ListAccountsRequest\x1a .aero_id.v1.ListAccountsResponse2\xcf\x01\n" +
 	"\x12AggregationService\x12T\n" +
 	"\rGetMeOverview\x12 .aero_id.v1.GetMeOverviewRequest\x1a!.aero_id.v1.GetMeOverviewResponse\x12c\n" +
-	"\x12GetAccountOverview\x12%.aero_id.v1.GetAccountOverviewRequest\x1a&.aero_id.v1.GetAccountOverviewResponse2m\n" +
+	"\x12GetAccountOverview\x12%.aero_id.v1.GetAccountOverviewRequest\x1a&.aero_id.v1.GetAccountOverviewResponse2\xd8\x01\n" +
 	"\x12AuditLedgerService\x12W\n" +
-	"\x0eListAuditFacts\x12!.aero_id.v1.ListAuditFactsRequest\x1a\".aero_id.v1.ListAuditFactsResponse2\xd2\x03\n" +
+	"\x0eListAuditFacts\x12!.aero_id.v1.ListAuditFactsRequest\x1a\".aero_id.v1.ListAuditFactsResponse\x12i\n" +
+	"\x14VerifyAuditChainPage\x12'.aero_id.v1.VerifyAuditChainPageRequest\x1a(.aero_id.v1.VerifyAuditChainPageResponse2\xd2\x03\n" +
 	"\x10OperationService\x12Z\n" +
 	"\x0fCreateOperation\x12\".aero_id.v1.CreateOperationRequest\x1a#.aero_id.v1.CreateOperationResponse\x12Q\n" +
 	"\fGetOperation\x12\x1f.aero_id.v1.GetOperationRequest\x1a .aero_id.v1.GetOperationResponse\x12W\n" +
@@ -11002,7 +11307,7 @@ func file_aero_id_v1_aero_id_proto_rawDescGZIP() []byte {
 	return file_aero_id_v1_aero_id_proto_rawDescData
 }
 
-var file_aero_id_v1_aero_id_proto_msgTypes = make([]protoimpl.MessageInfo, 184)
+var file_aero_id_v1_aero_id_proto_msgTypes = make([]protoimpl.MessageInfo, 187)
 var file_aero_id_v1_aero_id_proto_goTypes = []any{
 	(*User)(nil),                             // 0: aero_id.v1.User
 	(*Page)(nil),                             // 1: aero_id.v1.Page
@@ -11146,94 +11451,97 @@ var file_aero_id_v1_aero_id_proto_goTypes = []any{
 	(*AuditFact)(nil),                        // 139: aero_id.v1.AuditFact
 	(*ListAuditFactsRequest)(nil),            // 140: aero_id.v1.ListAuditFactsRequest
 	(*ListAuditFactsResponse)(nil),           // 141: aero_id.v1.ListAuditFactsResponse
-	(*OperationStep)(nil),                    // 142: aero_id.v1.OperationStep
-	(*Operation)(nil),                        // 143: aero_id.v1.Operation
-	(*CreateOperationRequest)(nil),           // 144: aero_id.v1.CreateOperationRequest
-	(*CreateOperationResponse)(nil),          // 145: aero_id.v1.CreateOperationResponse
-	(*GetOperationRequest)(nil),              // 146: aero_id.v1.GetOperationRequest
-	(*GetOperationResponse)(nil),             // 147: aero_id.v1.GetOperationResponse
-	(*ListOperationsRequest)(nil),            // 148: aero_id.v1.ListOperationsRequest
-	(*ListOperationsResponse)(nil),           // 149: aero_id.v1.ListOperationsResponse
-	(*RunOperationRequest)(nil),              // 150: aero_id.v1.RunOperationRequest
-	(*RunOperationResponse)(nil),             // 151: aero_id.v1.RunOperationResponse
-	(*ReconcileOperationRequest)(nil),        // 152: aero_id.v1.ReconcileOperationRequest
-	(*ReconcileOperationResponse)(nil),       // 153: aero_id.v1.ReconcileOperationResponse
-	(*CallbackSubscription)(nil),             // 154: aero_id.v1.CallbackSubscription
-	(*RegisterCallbackRequest)(nil),          // 155: aero_id.v1.RegisterCallbackRequest
-	(*RegisterCallbackResponse)(nil),         // 156: aero_id.v1.RegisterCallbackResponse
-	(*ListCallbacksRequest)(nil),             // 157: aero_id.v1.ListCallbacksRequest
-	(*ListCallbacksResponse)(nil),            // 158: aero_id.v1.ListCallbacksResponse
-	(*DeleteCallbackRequest)(nil),            // 159: aero_id.v1.DeleteCallbackRequest
-	(*DeleteCallbackResponse)(nil),           // 160: aero_id.v1.DeleteCallbackResponse
-	(*ReplayCallbackDeliveryRequest)(nil),    // 161: aero_id.v1.ReplayCallbackDeliveryRequest
-	(*ReplayCallbackDeliveryResponse)(nil),   // 162: aero_id.v1.ReplayCallbackDeliveryResponse
-	(*CallbackDeliveryMetadata)(nil),         // 163: aero_id.v1.CallbackDeliveryMetadata
-	(*ListCallbackDeliveriesRequest)(nil),    // 164: aero_id.v1.ListCallbackDeliveriesRequest
-	(*ListCallbackDeliveriesResponse)(nil),   // 165: aero_id.v1.ListCallbackDeliveriesResponse
-	(*GetCallbackDeliveryRequest)(nil),       // 166: aero_id.v1.GetCallbackDeliveryRequest
-	(*GetCallbackDeliveryResponse)(nil),      // 167: aero_id.v1.GetCallbackDeliveryResponse
-	(*SyncJob)(nil),                          // 168: aero_id.v1.SyncJob
-	(*CreateSyncJobRequest)(nil),             // 169: aero_id.v1.CreateSyncJobRequest
-	(*CreateSyncJobResponse)(nil),            // 170: aero_id.v1.CreateSyncJobResponse
-	(*GetSyncJobRequest)(nil),                // 171: aero_id.v1.GetSyncJobRequest
-	(*GetSyncJobResponse)(nil),               // 172: aero_id.v1.GetSyncJobResponse
-	(*ListSyncJobsRequest)(nil),              // 173: aero_id.v1.ListSyncJobsRequest
-	(*ListSyncJobsResponse)(nil),             // 174: aero_id.v1.ListSyncJobsResponse
-	(*ReconcileSyncJobRequest)(nil),          // 175: aero_id.v1.ReconcileSyncJobRequest
-	(*ReconcileSyncJobResponse)(nil),         // 176: aero_id.v1.ReconcileSyncJobResponse
-	nil,                                      // 177: aero_id.v1.InboxResponse.UsersEntry
-	nil,                                      // 178: aero_id.v1.ConversationResponse.UsersEntry
-	nil,                                      // 179: aero_id.v1.ListCommentsResponse.UsersEntry
-	nil,                                      // 180: aero_id.v1.RepliesResponse.UsersEntry
-	nil,                                      // 181: aero_id.v1.ListReportsResponse.UsersEntry
-	nil,                                      // 182: aero_id.v1.ListNotificationsResponse.UsersEntry
-	nil,                                      // 183: aero_id.v1.AggregationView.SourceErrorsEntry
-	(*timestamppb.Timestamp)(nil),            // 184: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),                  // 185: google.protobuf.Struct
+	(*VerifyAuditChainPageRequest)(nil),      // 142: aero_id.v1.VerifyAuditChainPageRequest
+	(*AuditVerificationHead)(nil),            // 143: aero_id.v1.AuditVerificationHead
+	(*VerifyAuditChainPageResponse)(nil),     // 144: aero_id.v1.VerifyAuditChainPageResponse
+	(*OperationStep)(nil),                    // 145: aero_id.v1.OperationStep
+	(*Operation)(nil),                        // 146: aero_id.v1.Operation
+	(*CreateOperationRequest)(nil),           // 147: aero_id.v1.CreateOperationRequest
+	(*CreateOperationResponse)(nil),          // 148: aero_id.v1.CreateOperationResponse
+	(*GetOperationRequest)(nil),              // 149: aero_id.v1.GetOperationRequest
+	(*GetOperationResponse)(nil),             // 150: aero_id.v1.GetOperationResponse
+	(*ListOperationsRequest)(nil),            // 151: aero_id.v1.ListOperationsRequest
+	(*ListOperationsResponse)(nil),           // 152: aero_id.v1.ListOperationsResponse
+	(*RunOperationRequest)(nil),              // 153: aero_id.v1.RunOperationRequest
+	(*RunOperationResponse)(nil),             // 154: aero_id.v1.RunOperationResponse
+	(*ReconcileOperationRequest)(nil),        // 155: aero_id.v1.ReconcileOperationRequest
+	(*ReconcileOperationResponse)(nil),       // 156: aero_id.v1.ReconcileOperationResponse
+	(*CallbackSubscription)(nil),             // 157: aero_id.v1.CallbackSubscription
+	(*RegisterCallbackRequest)(nil),          // 158: aero_id.v1.RegisterCallbackRequest
+	(*RegisterCallbackResponse)(nil),         // 159: aero_id.v1.RegisterCallbackResponse
+	(*ListCallbacksRequest)(nil),             // 160: aero_id.v1.ListCallbacksRequest
+	(*ListCallbacksResponse)(nil),            // 161: aero_id.v1.ListCallbacksResponse
+	(*DeleteCallbackRequest)(nil),            // 162: aero_id.v1.DeleteCallbackRequest
+	(*DeleteCallbackResponse)(nil),           // 163: aero_id.v1.DeleteCallbackResponse
+	(*ReplayCallbackDeliveryRequest)(nil),    // 164: aero_id.v1.ReplayCallbackDeliveryRequest
+	(*ReplayCallbackDeliveryResponse)(nil),   // 165: aero_id.v1.ReplayCallbackDeliveryResponse
+	(*CallbackDeliveryMetadata)(nil),         // 166: aero_id.v1.CallbackDeliveryMetadata
+	(*ListCallbackDeliveriesRequest)(nil),    // 167: aero_id.v1.ListCallbackDeliveriesRequest
+	(*ListCallbackDeliveriesResponse)(nil),   // 168: aero_id.v1.ListCallbackDeliveriesResponse
+	(*GetCallbackDeliveryRequest)(nil),       // 169: aero_id.v1.GetCallbackDeliveryRequest
+	(*GetCallbackDeliveryResponse)(nil),      // 170: aero_id.v1.GetCallbackDeliveryResponse
+	(*SyncJob)(nil),                          // 171: aero_id.v1.SyncJob
+	(*CreateSyncJobRequest)(nil),             // 172: aero_id.v1.CreateSyncJobRequest
+	(*CreateSyncJobResponse)(nil),            // 173: aero_id.v1.CreateSyncJobResponse
+	(*GetSyncJobRequest)(nil),                // 174: aero_id.v1.GetSyncJobRequest
+	(*GetSyncJobResponse)(nil),               // 175: aero_id.v1.GetSyncJobResponse
+	(*ListSyncJobsRequest)(nil),              // 176: aero_id.v1.ListSyncJobsRequest
+	(*ListSyncJobsResponse)(nil),             // 177: aero_id.v1.ListSyncJobsResponse
+	(*ReconcileSyncJobRequest)(nil),          // 178: aero_id.v1.ReconcileSyncJobRequest
+	(*ReconcileSyncJobResponse)(nil),         // 179: aero_id.v1.ReconcileSyncJobResponse
+	nil,                                      // 180: aero_id.v1.InboxResponse.UsersEntry
+	nil,                                      // 181: aero_id.v1.ConversationResponse.UsersEntry
+	nil,                                      // 182: aero_id.v1.ListCommentsResponse.UsersEntry
+	nil,                                      // 183: aero_id.v1.RepliesResponse.UsersEntry
+	nil,                                      // 184: aero_id.v1.ListReportsResponse.UsersEntry
+	nil,                                      // 185: aero_id.v1.ListNotificationsResponse.UsersEntry
+	nil,                                      // 186: aero_id.v1.AggregationView.SourceErrorsEntry
+	(*timestamppb.Timestamp)(nil),            // 187: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),                  // 188: google.protobuf.Struct
 }
 var file_aero_id_v1_aero_id_proto_depIdxs = []int32{
-	184, // 0: aero_id.v1.File.created_at:type_name -> google.protobuf.Timestamp
-	184, // 1: aero_id.v1.File.updated_at:type_name -> google.protobuf.Timestamp
-	185, // 2: aero_id.v1.File.meta:type_name -> google.protobuf.Struct
+	187, // 0: aero_id.v1.File.created_at:type_name -> google.protobuf.Timestamp
+	187, // 1: aero_id.v1.File.updated_at:type_name -> google.protobuf.Timestamp
+	188, // 2: aero_id.v1.File.meta:type_name -> google.protobuf.Struct
 	2,   // 3: aero_id.v1.GetFileResponse.file:type_name -> aero_id.v1.File
 	1,   // 4: aero_id.v1.ListFilesRequest.page:type_name -> aero_id.v1.Page
 	2,   // 5: aero_id.v1.ListFilesResponse.files:type_name -> aero_id.v1.File
 	1,   // 6: aero_id.v1.ListSharedWithMeRequest.page:type_name -> aero_id.v1.Page
 	2,   // 7: aero_id.v1.CompleteUploadResponse.file:type_name -> aero_id.v1.File
-	185, // 8: aero_id.v1.UpdateFileMetadataRequest.meta:type_name -> google.protobuf.Struct
+	188, // 8: aero_id.v1.UpdateFileMetadataRequest.meta:type_name -> google.protobuf.Struct
 	2,   // 9: aero_id.v1.UpdateFileMetadataResponse.file:type_name -> aero_id.v1.File
-	184, // 10: aero_id.v1.Message.read_at:type_name -> google.protobuf.Timestamp
-	184, // 11: aero_id.v1.Message.created_at:type_name -> google.protobuf.Timestamp
-	184, // 12: aero_id.v1.Message.edited_at:type_name -> google.protobuf.Timestamp
+	187, // 10: aero_id.v1.Message.read_at:type_name -> google.protobuf.Timestamp
+	187, // 11: aero_id.v1.Message.created_at:type_name -> google.protobuf.Timestamp
+	187, // 12: aero_id.v1.Message.edited_at:type_name -> google.protobuf.Timestamp
 	22,  // 13: aero_id.v1.SendMessageResponse.message:type_name -> aero_id.v1.Message
 	22,  // 14: aero_id.v1.GetMessageResponse.message:type_name -> aero_id.v1.Message
 	1,   // 15: aero_id.v1.InboxRequest.page:type_name -> aero_id.v1.Page
 	22,  // 16: aero_id.v1.InboxResponse.messages:type_name -> aero_id.v1.Message
-	177, // 17: aero_id.v1.InboxResponse.users:type_name -> aero_id.v1.InboxResponse.UsersEntry
+	180, // 17: aero_id.v1.InboxResponse.users:type_name -> aero_id.v1.InboxResponse.UsersEntry
 	1,   // 18: aero_id.v1.ConversationRequest.page:type_name -> aero_id.v1.Page
 	22,  // 19: aero_id.v1.ConversationResponse.messages:type_name -> aero_id.v1.Message
-	178, // 20: aero_id.v1.ConversationResponse.users:type_name -> aero_id.v1.ConversationResponse.UsersEntry
+	181, // 20: aero_id.v1.ConversationResponse.users:type_name -> aero_id.v1.ConversationResponse.UsersEntry
 	22,  // 21: aero_id.v1.EditMessageResponse.message:type_name -> aero_id.v1.Message
-	184, // 22: aero_id.v1.Comment.created_at:type_name -> google.protobuf.Timestamp
-	184, // 23: aero_id.v1.Comment.edited_at:type_name -> google.protobuf.Timestamp
-	184, // 24: aero_id.v1.CommentReport.created_at:type_name -> google.protobuf.Timestamp
-	184, // 25: aero_id.v1.CommentReport.resolved_at:type_name -> google.protobuf.Timestamp
+	187, // 22: aero_id.v1.Comment.created_at:type_name -> google.protobuf.Timestamp
+	187, // 23: aero_id.v1.Comment.edited_at:type_name -> google.protobuf.Timestamp
+	187, // 24: aero_id.v1.CommentReport.created_at:type_name -> google.protobuf.Timestamp
+	187, // 25: aero_id.v1.CommentReport.resolved_at:type_name -> google.protobuf.Timestamp
 	45,  // 26: aero_id.v1.CreateCommentResponse.comment:type_name -> aero_id.v1.Comment
 	1,   // 27: aero_id.v1.ListCommentsRequest.page:type_name -> aero_id.v1.Page
 	45,  // 28: aero_id.v1.ListCommentsResponse.comments:type_name -> aero_id.v1.Comment
-	179, // 29: aero_id.v1.ListCommentsResponse.users:type_name -> aero_id.v1.ListCommentsResponse.UsersEntry
+	182, // 29: aero_id.v1.ListCommentsResponse.users:type_name -> aero_id.v1.ListCommentsResponse.UsersEntry
 	1,   // 30: aero_id.v1.RepliesRequest.page:type_name -> aero_id.v1.Page
 	45,  // 31: aero_id.v1.RepliesResponse.comments:type_name -> aero_id.v1.Comment
-	180, // 32: aero_id.v1.RepliesResponse.users:type_name -> aero_id.v1.RepliesResponse.UsersEntry
+	183, // 32: aero_id.v1.RepliesResponse.users:type_name -> aero_id.v1.RepliesResponse.UsersEntry
 	45,  // 33: aero_id.v1.EditCommentResponse.comment:type_name -> aero_id.v1.Comment
 	1,   // 34: aero_id.v1.ListReportsRequest.page:type_name -> aero_id.v1.Page
 	46,  // 35: aero_id.v1.ListReportsResponse.reports:type_name -> aero_id.v1.CommentReport
-	181, // 36: aero_id.v1.ListReportsResponse.users:type_name -> aero_id.v1.ListReportsResponse.UsersEntry
-	184, // 37: aero_id.v1.Notification.read_at:type_name -> google.protobuf.Timestamp
-	184, // 38: aero_id.v1.Notification.created_at:type_name -> google.protobuf.Timestamp
+	184, // 36: aero_id.v1.ListReportsResponse.users:type_name -> aero_id.v1.ListReportsResponse.UsersEntry
+	187, // 37: aero_id.v1.Notification.read_at:type_name -> google.protobuf.Timestamp
+	187, // 38: aero_id.v1.Notification.created_at:type_name -> google.protobuf.Timestamp
 	1,   // 39: aero_id.v1.ListNotificationsRequest.page:type_name -> aero_id.v1.Page
 	71,  // 40: aero_id.v1.ListNotificationsResponse.notifications:type_name -> aero_id.v1.Notification
-	182, // 41: aero_id.v1.ListNotificationsResponse.users:type_name -> aero_id.v1.ListNotificationsResponse.UsersEntry
+	185, // 41: aero_id.v1.ListNotificationsResponse.users:type_name -> aero_id.v1.ListNotificationsResponse.UsersEntry
 	1,   // 42: aero_id.v1.ListBlockedRequest.page:type_name -> aero_id.v1.Page
 	22,  // 43: aero_id.v1.SearchHit.message:type_name -> aero_id.v1.Message
 	45,  // 44: aero_id.v1.SearchHit.comment:type_name -> aero_id.v1.Comment
@@ -11244,25 +11552,25 @@ var file_aero_id_v1_aero_id_proto_depIdxs = []int32{
 	98,  // 49: aero_id.v1.ListRolesResponse.roles:type_name -> aero_id.v1.Role
 	99,  // 50: aero_id.v1.ListUserRolesResponse.roles:type_name -> aero_id.v1.UserRole
 	1,   // 51: aero_id.v1.ListAuditRequest.page:type_name -> aero_id.v1.Page
-	184, // 52: aero_id.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
+	187, // 52: aero_id.v1.AuditEvent.created_at:type_name -> google.protobuf.Timestamp
 	105, // 53: aero_id.v1.ListAuditResponse.events:type_name -> aero_id.v1.AuditEvent
 	1,   // 54: aero_id.v1.ListBansRequest.page:type_name -> aero_id.v1.Page
-	184, // 55: aero_id.v1.BanEvent.expires_at:type_name -> google.protobuf.Timestamp
-	184, // 56: aero_id.v1.BanEvent.created_at:type_name -> google.protobuf.Timestamp
+	187, // 55: aero_id.v1.BanEvent.expires_at:type_name -> google.protobuf.Timestamp
+	187, // 56: aero_id.v1.BanEvent.created_at:type_name -> google.protobuf.Timestamp
 	112, // 57: aero_id.v1.ListBansResponse.bans:type_name -> aero_id.v1.BanEvent
-	185, // 58: aero_id.v1.AccountProfile.preferences:type_name -> google.protobuf.Struct
-	184, // 59: aero_id.v1.AccountSource.generated_at:type_name -> google.protobuf.Timestamp
-	184, // 60: aero_id.v1.AccountSource.last_synced_at:type_name -> google.protobuf.Timestamp
-	185, // 61: aero_id.v1.AccountSource.data:type_name -> google.protobuf.Struct
-	184, // 62: aero_id.v1.AccountMembership.last_synced_at:type_name -> google.protobuf.Timestamp
-	185, // 63: aero_id.v1.AccountMembership.data:type_name -> google.protobuf.Struct
+	188, // 58: aero_id.v1.AccountProfile.preferences:type_name -> google.protobuf.Struct
+	187, // 59: aero_id.v1.AccountSource.generated_at:type_name -> google.protobuf.Timestamp
+	187, // 60: aero_id.v1.AccountSource.last_synced_at:type_name -> google.protobuf.Timestamp
+	188, // 61: aero_id.v1.AccountSource.data:type_name -> google.protobuf.Struct
+	187, // 62: aero_id.v1.AccountMembership.last_synced_at:type_name -> google.protobuf.Timestamp
+	188, // 63: aero_id.v1.AccountMembership.data:type_name -> google.protobuf.Struct
 	114, // 64: aero_id.v1.AccountView.account:type_name -> aero_id.v1.Account
 	115, // 65: aero_id.v1.AccountView.profile:type_name -> aero_id.v1.AccountProfile
 	116, // 66: aero_id.v1.AccountView.sources:type_name -> aero_id.v1.AccountSource
 	117, // 67: aero_id.v1.AccountView.memberships:type_name -> aero_id.v1.AccountMembership
 	118, // 68: aero_id.v1.GetMeResponse.view:type_name -> aero_id.v1.AccountView
 	115, // 69: aero_id.v1.GetProfileResponse.profile:type_name -> aero_id.v1.AccountProfile
-	185, // 70: aero_id.v1.UpdateProfileRequest.preferences:type_name -> google.protobuf.Struct
+	188, // 70: aero_id.v1.UpdateProfileRequest.preferences:type_name -> google.protobuf.Struct
 	115, // 71: aero_id.v1.UpdateProfileResponse.profile:type_name -> aero_id.v1.AccountProfile
 	1,   // 72: aero_id.v1.ListAccountSourcesRequest.page:type_name -> aero_id.v1.Page
 	116, // 73: aero_id.v1.ListAccountSourcesResponse.sources:type_name -> aero_id.v1.AccountSource
@@ -11271,226 +11579,230 @@ var file_aero_id_v1_aero_id_proto_depIdxs = []int32{
 	118, // 76: aero_id.v1.GetAccountResponse.view:type_name -> aero_id.v1.AccountView
 	1,   // 77: aero_id.v1.ListAccountsRequest.page:type_name -> aero_id.v1.Page
 	114, // 78: aero_id.v1.ListAccountsResponse.accounts:type_name -> aero_id.v1.Account
-	184, // 79: aero_id.v1.AccountSnapshot.generated_at:type_name -> google.protobuf.Timestamp
-	184, // 80: aero_id.v1.AccountSnapshot.last_synced_at:type_name -> google.protobuf.Timestamp
-	184, // 81: aero_id.v1.AccountSnapshot.expires_at:type_name -> google.protobuf.Timestamp
-	185, // 82: aero_id.v1.AccountSnapshot.data:type_name -> google.protobuf.Struct
+	187, // 79: aero_id.v1.AccountSnapshot.generated_at:type_name -> google.protobuf.Timestamp
+	187, // 80: aero_id.v1.AccountSnapshot.last_synced_at:type_name -> google.protobuf.Timestamp
+	187, // 81: aero_id.v1.AccountSnapshot.expires_at:type_name -> google.protobuf.Timestamp
+	188, // 82: aero_id.v1.AccountSnapshot.data:type_name -> google.protobuf.Struct
 	114, // 83: aero_id.v1.AggregationView.account:type_name -> aero_id.v1.Account
 	115, // 84: aero_id.v1.AggregationView.profile:type_name -> aero_id.v1.AccountProfile
 	133, // 85: aero_id.v1.AggregationView.snapshots:type_name -> aero_id.v1.AccountSnapshot
-	183, // 86: aero_id.v1.AggregationView.source_errors:type_name -> aero_id.v1.AggregationView.SourceErrorsEntry
-	184, // 87: aero_id.v1.AggregationView.generated_at:type_name -> google.protobuf.Timestamp
+	186, // 86: aero_id.v1.AggregationView.source_errors:type_name -> aero_id.v1.AggregationView.SourceErrorsEntry
+	187, // 87: aero_id.v1.AggregationView.generated_at:type_name -> google.protobuf.Timestamp
 	134, // 88: aero_id.v1.GetMeOverviewResponse.view:type_name -> aero_id.v1.AggregationView
 	134, // 89: aero_id.v1.GetAccountOverviewResponse.view:type_name -> aero_id.v1.AggregationView
-	184, // 90: aero_id.v1.AuditFact.occurred_at:type_name -> google.protobuf.Timestamp
-	185, // 91: aero_id.v1.AuditFact.payload:type_name -> google.protobuf.Struct
-	184, // 92: aero_id.v1.AuditFact.created_at:type_name -> google.protobuf.Timestamp
+	187, // 90: aero_id.v1.AuditFact.occurred_at:type_name -> google.protobuf.Timestamp
+	188, // 91: aero_id.v1.AuditFact.payload:type_name -> google.protobuf.Struct
+	187, // 92: aero_id.v1.AuditFact.created_at:type_name -> google.protobuf.Timestamp
 	1,   // 93: aero_id.v1.ListAuditFactsRequest.page:type_name -> aero_id.v1.Page
-	184, // 94: aero_id.v1.ListAuditFactsRequest.from:type_name -> google.protobuf.Timestamp
-	184, // 95: aero_id.v1.ListAuditFactsRequest.to:type_name -> google.protobuf.Timestamp
+	187, // 94: aero_id.v1.ListAuditFactsRequest.from:type_name -> google.protobuf.Timestamp
+	187, // 95: aero_id.v1.ListAuditFactsRequest.to:type_name -> google.protobuf.Timestamp
 	139, // 96: aero_id.v1.ListAuditFactsResponse.events:type_name -> aero_id.v1.AuditFact
-	184, // 97: aero_id.v1.OperationStep.lease_until:type_name -> google.protobuf.Timestamp
-	185, // 98: aero_id.v1.OperationStep.request_payload:type_name -> google.protobuf.Struct
-	185, // 99: aero_id.v1.OperationStep.result:type_name -> google.protobuf.Struct
-	184, // 100: aero_id.v1.OperationStep.compensation_lease_until:type_name -> google.protobuf.Timestamp
-	185, // 101: aero_id.v1.OperationStep.compensation_result:type_name -> google.protobuf.Struct
-	185, // 102: aero_id.v1.Operation.request_payload:type_name -> google.protobuf.Struct
-	185, // 103: aero_id.v1.Operation.result:type_name -> google.protobuf.Struct
-	184, // 104: aero_id.v1.Operation.created_at:type_name -> google.protobuf.Timestamp
-	184, // 105: aero_id.v1.Operation.updated_at:type_name -> google.protobuf.Timestamp
-	184, // 106: aero_id.v1.Operation.completed_at:type_name -> google.protobuf.Timestamp
-	142, // 107: aero_id.v1.Operation.steps:type_name -> aero_id.v1.OperationStep
-	185, // 108: aero_id.v1.CreateOperationRequest.request_payload:type_name -> google.protobuf.Struct
-	142, // 109: aero_id.v1.CreateOperationRequest.steps:type_name -> aero_id.v1.OperationStep
-	143, // 110: aero_id.v1.CreateOperationResponse.operation:type_name -> aero_id.v1.Operation
-	143, // 111: aero_id.v1.GetOperationResponse.operation:type_name -> aero_id.v1.Operation
-	1,   // 112: aero_id.v1.ListOperationsRequest.page:type_name -> aero_id.v1.Page
-	143, // 113: aero_id.v1.ListOperationsResponse.operations:type_name -> aero_id.v1.Operation
-	143, // 114: aero_id.v1.RunOperationResponse.operation:type_name -> aero_id.v1.Operation
-	143, // 115: aero_id.v1.ReconcileOperationResponse.operation:type_name -> aero_id.v1.Operation
-	154, // 116: aero_id.v1.RegisterCallbackResponse.subscription:type_name -> aero_id.v1.CallbackSubscription
-	1,   // 117: aero_id.v1.ListCallbacksRequest.page:type_name -> aero_id.v1.Page
-	154, // 118: aero_id.v1.ListCallbacksResponse.subscriptions:type_name -> aero_id.v1.CallbackSubscription
-	184, // 119: aero_id.v1.CallbackDeliveryMetadata.lease_until:type_name -> google.protobuf.Timestamp
-	184, // 120: aero_id.v1.CallbackDeliveryMetadata.next_attempt_at:type_name -> google.protobuf.Timestamp
-	184, // 121: aero_id.v1.CallbackDeliveryMetadata.created_at:type_name -> google.protobuf.Timestamp
-	184, // 122: aero_id.v1.CallbackDeliveryMetadata.updated_at:type_name -> google.protobuf.Timestamp
-	1,   // 123: aero_id.v1.ListCallbackDeliveriesRequest.page:type_name -> aero_id.v1.Page
-	163, // 124: aero_id.v1.ListCallbackDeliveriesResponse.deliveries:type_name -> aero_id.v1.CallbackDeliveryMetadata
-	163, // 125: aero_id.v1.GetCallbackDeliveryResponse.delivery:type_name -> aero_id.v1.CallbackDeliveryMetadata
-	185, // 126: aero_id.v1.SyncJob.request:type_name -> google.protobuf.Struct
-	185, // 127: aero_id.v1.SyncJob.result:type_name -> google.protobuf.Struct
-	184, // 128: aero_id.v1.SyncJob.created_at:type_name -> google.protobuf.Timestamp
-	184, // 129: aero_id.v1.SyncJob.updated_at:type_name -> google.protobuf.Timestamp
-	184, // 130: aero_id.v1.SyncJob.completed_at:type_name -> google.protobuf.Timestamp
-	168, // 131: aero_id.v1.CreateSyncJobResponse.job:type_name -> aero_id.v1.SyncJob
-	168, // 132: aero_id.v1.GetSyncJobResponse.job:type_name -> aero_id.v1.SyncJob
-	1,   // 133: aero_id.v1.ListSyncJobsRequest.page:type_name -> aero_id.v1.Page
-	168, // 134: aero_id.v1.ListSyncJobsResponse.jobs:type_name -> aero_id.v1.SyncJob
-	168, // 135: aero_id.v1.ReconcileSyncJobResponse.job:type_name -> aero_id.v1.SyncJob
-	0,   // 136: aero_id.v1.InboxResponse.UsersEntry.value:type_name -> aero_id.v1.User
-	0,   // 137: aero_id.v1.ConversationResponse.UsersEntry.value:type_name -> aero_id.v1.User
-	0,   // 138: aero_id.v1.ListCommentsResponse.UsersEntry.value:type_name -> aero_id.v1.User
-	0,   // 139: aero_id.v1.RepliesResponse.UsersEntry.value:type_name -> aero_id.v1.User
-	0,   // 140: aero_id.v1.ListReportsResponse.UsersEntry.value:type_name -> aero_id.v1.User
-	0,   // 141: aero_id.v1.ListNotificationsResponse.UsersEntry.value:type_name -> aero_id.v1.User
-	3,   // 142: aero_id.v1.FileService.GetFile:input_type -> aero_id.v1.GetFileRequest
-	5,   // 143: aero_id.v1.FileService.ListFiles:input_type -> aero_id.v1.ListFilesRequest
-	7,   // 144: aero_id.v1.FileService.DeleteFile:input_type -> aero_id.v1.DeleteFileRequest
-	9,   // 145: aero_id.v1.FileService.GetDownloadURL:input_type -> aero_id.v1.DownloadURLRequest
-	11,  // 146: aero_id.v1.FileService.ShareFile:input_type -> aero_id.v1.ShareFileRequest
-	13,  // 147: aero_id.v1.FileService.UnshareFile:input_type -> aero_id.v1.UnshareFileRequest
-	15,  // 148: aero_id.v1.FileService.ListSharedWithMe:input_type -> aero_id.v1.ListSharedWithMeRequest
-	16,  // 149: aero_id.v1.FileService.PresignUpload:input_type -> aero_id.v1.PresignUploadRequest
-	18,  // 150: aero_id.v1.FileService.CompleteUpload:input_type -> aero_id.v1.CompleteUploadRequest
-	20,  // 151: aero_id.v1.FileService.UpdateFileMetadata:input_type -> aero_id.v1.UpdateFileMetadataRequest
-	23,  // 152: aero_id.v1.MessageService.SendMessage:input_type -> aero_id.v1.SendMessageRequest
-	25,  // 153: aero_id.v1.MessageService.GetMessage:input_type -> aero_id.v1.GetMessageRequest
-	27,  // 154: aero_id.v1.MessageService.Inbox:input_type -> aero_id.v1.InboxRequest
-	29,  // 155: aero_id.v1.MessageService.Conversation:input_type -> aero_id.v1.ConversationRequest
-	31,  // 156: aero_id.v1.MessageService.MarkRead:input_type -> aero_id.v1.MarkReadRequest
-	33,  // 157: aero_id.v1.MessageService.UnreadCount:input_type -> aero_id.v1.UnreadCountRequest
-	35,  // 158: aero_id.v1.MessageService.EditMessage:input_type -> aero_id.v1.EditMessageRequest
-	37,  // 159: aero_id.v1.MessageService.DeleteMessage:input_type -> aero_id.v1.DeleteMessageRequest
-	39,  // 160: aero_id.v1.MessageService.MarkConversationRead:input_type -> aero_id.v1.MarkConversationReadRequest
-	41,  // 161: aero_id.v1.MessageService.ReactToMessage:input_type -> aero_id.v1.ReactToMessageRequest
-	43,  // 162: aero_id.v1.MessageService.UnreactMessage:input_type -> aero_id.v1.UnreactMessageRequest
-	47,  // 163: aero_id.v1.CommentService.CreateComment:input_type -> aero_id.v1.CreateCommentRequest
-	49,  // 164: aero_id.v1.CommentService.ListComments:input_type -> aero_id.v1.ListCommentsRequest
-	51,  // 165: aero_id.v1.CommentService.Replies:input_type -> aero_id.v1.RepliesRequest
-	53,  // 166: aero_id.v1.CommentService.DeleteComment:input_type -> aero_id.v1.DeleteCommentRequest
-	55,  // 167: aero_id.v1.CommentService.LikeComment:input_type -> aero_id.v1.LikeCommentRequest
-	57,  // 168: aero_id.v1.CommentService.UnlikeComment:input_type -> aero_id.v1.UnlikeCommentRequest
-	59,  // 169: aero_id.v1.CommentService.ReportComment:input_type -> aero_id.v1.ReportCommentRequest
-	61,  // 170: aero_id.v1.CommentService.HideComment:input_type -> aero_id.v1.HideCommentRequest
-	63,  // 171: aero_id.v1.CommentService.UnhideComment:input_type -> aero_id.v1.UnhideCommentRequest
-	65,  // 172: aero_id.v1.CommentService.EditComment:input_type -> aero_id.v1.EditCommentRequest
-	67,  // 173: aero_id.v1.CommentService.ListReports:input_type -> aero_id.v1.ListReportsRequest
-	69,  // 174: aero_id.v1.CommentService.ResolveReport:input_type -> aero_id.v1.ResolveReportRequest
-	72,  // 175: aero_id.v1.NotificationService.ListNotifications:input_type -> aero_id.v1.ListNotificationsRequest
-	74,  // 176: aero_id.v1.NotificationService.UnreadCount:input_type -> aero_id.v1.NotificationUnreadCountRequest
-	76,  // 177: aero_id.v1.NotificationService.MarkRead:input_type -> aero_id.v1.MarkNotificationReadRequest
-	78,  // 178: aero_id.v1.NotificationService.MarkAllRead:input_type -> aero_id.v1.MarkAllNotificationsReadRequest
-	80,  // 179: aero_id.v1.BlockService.Block:input_type -> aero_id.v1.BlockRequest
-	82,  // 180: aero_id.v1.BlockService.Unblock:input_type -> aero_id.v1.UnblockRequest
-	84,  // 181: aero_id.v1.BlockService.ListBlocked:input_type -> aero_id.v1.ListBlockedRequest
-	86,  // 182: aero_id.v1.SearchService.Search:input_type -> aero_id.v1.SearchRequest
-	90,  // 183: aero_id.v1.PreferenceService.GetPreferences:input_type -> aero_id.v1.GetPreferencesRequest
-	92,  // 184: aero_id.v1.PreferenceService.SetPreferences:input_type -> aero_id.v1.SetPreferencesRequest
-	94,  // 185: aero_id.v1.AdminService.GrantRole:input_type -> aero_id.v1.GrantRoleRequest
-	96,  // 186: aero_id.v1.AdminService.RevokeRole:input_type -> aero_id.v1.RevokeRoleRequest
-	100, // 187: aero_id.v1.AdminService.ListRoles:input_type -> aero_id.v1.ListRolesRequest
-	102, // 188: aero_id.v1.AdminService.ListUserRoles:input_type -> aero_id.v1.ListUserRolesRequest
-	104, // 189: aero_id.v1.AdminService.ListAudit:input_type -> aero_id.v1.ListAuditRequest
-	107, // 190: aero_id.v1.AdminService.Ban:input_type -> aero_id.v1.BanRequest
-	109, // 191: aero_id.v1.AdminService.Unban:input_type -> aero_id.v1.UnbanRequest
-	111, // 192: aero_id.v1.AdminService.ListBans:input_type -> aero_id.v1.ListBansRequest
-	119, // 193: aero_id.v1.AccountService.GetMe:input_type -> aero_id.v1.GetMeRequest
-	121, // 194: aero_id.v1.AccountService.GetProfile:input_type -> aero_id.v1.GetProfileRequest
-	123, // 195: aero_id.v1.AccountService.UpdateProfile:input_type -> aero_id.v1.UpdateProfileRequest
-	125, // 196: aero_id.v1.AccountService.ListSources:input_type -> aero_id.v1.ListAccountSourcesRequest
-	127, // 197: aero_id.v1.AccountService.ListMemberships:input_type -> aero_id.v1.ListAccountMembershipsRequest
-	129, // 198: aero_id.v1.AccountService.GetAccount:input_type -> aero_id.v1.GetAccountRequest
-	131, // 199: aero_id.v1.AccountService.ListAccounts:input_type -> aero_id.v1.ListAccountsRequest
-	135, // 200: aero_id.v1.AggregationService.GetMeOverview:input_type -> aero_id.v1.GetMeOverviewRequest
-	137, // 201: aero_id.v1.AggregationService.GetAccountOverview:input_type -> aero_id.v1.GetAccountOverviewRequest
-	140, // 202: aero_id.v1.AuditLedgerService.ListAuditFacts:input_type -> aero_id.v1.ListAuditFactsRequest
-	144, // 203: aero_id.v1.OperationService.CreateOperation:input_type -> aero_id.v1.CreateOperationRequest
-	146, // 204: aero_id.v1.OperationService.GetOperation:input_type -> aero_id.v1.GetOperationRequest
-	148, // 205: aero_id.v1.OperationService.ListOperations:input_type -> aero_id.v1.ListOperationsRequest
-	150, // 206: aero_id.v1.OperationService.RunOperation:input_type -> aero_id.v1.RunOperationRequest
-	152, // 207: aero_id.v1.OperationService.ReconcileOperation:input_type -> aero_id.v1.ReconcileOperationRequest
-	155, // 208: aero_id.v1.CallbackService.RegisterCallback:input_type -> aero_id.v1.RegisterCallbackRequest
-	157, // 209: aero_id.v1.CallbackService.ListCallbacks:input_type -> aero_id.v1.ListCallbacksRequest
-	164, // 210: aero_id.v1.CallbackService.ListCallbackDeliveries:input_type -> aero_id.v1.ListCallbackDeliveriesRequest
-	166, // 211: aero_id.v1.CallbackService.GetCallbackDelivery:input_type -> aero_id.v1.GetCallbackDeliveryRequest
-	159, // 212: aero_id.v1.CallbackService.DeleteCallback:input_type -> aero_id.v1.DeleteCallbackRequest
-	161, // 213: aero_id.v1.CallbackService.ReplayCallbackDelivery:input_type -> aero_id.v1.ReplayCallbackDeliveryRequest
-	169, // 214: aero_id.v1.SyncJobService.CreateSyncJob:input_type -> aero_id.v1.CreateSyncJobRequest
-	171, // 215: aero_id.v1.SyncJobService.GetSyncJob:input_type -> aero_id.v1.GetSyncJobRequest
-	173, // 216: aero_id.v1.SyncJobService.ListSyncJobs:input_type -> aero_id.v1.ListSyncJobsRequest
-	175, // 217: aero_id.v1.SyncJobService.ReconcileSyncJob:input_type -> aero_id.v1.ReconcileSyncJobRequest
-	4,   // 218: aero_id.v1.FileService.GetFile:output_type -> aero_id.v1.GetFileResponse
-	6,   // 219: aero_id.v1.FileService.ListFiles:output_type -> aero_id.v1.ListFilesResponse
-	8,   // 220: aero_id.v1.FileService.DeleteFile:output_type -> aero_id.v1.DeleteFileResponse
-	10,  // 221: aero_id.v1.FileService.GetDownloadURL:output_type -> aero_id.v1.DownloadURLResponse
-	12,  // 222: aero_id.v1.FileService.ShareFile:output_type -> aero_id.v1.ShareFileResponse
-	14,  // 223: aero_id.v1.FileService.UnshareFile:output_type -> aero_id.v1.UnshareFileResponse
-	6,   // 224: aero_id.v1.FileService.ListSharedWithMe:output_type -> aero_id.v1.ListFilesResponse
-	17,  // 225: aero_id.v1.FileService.PresignUpload:output_type -> aero_id.v1.PresignUploadResponse
-	19,  // 226: aero_id.v1.FileService.CompleteUpload:output_type -> aero_id.v1.CompleteUploadResponse
-	21,  // 227: aero_id.v1.FileService.UpdateFileMetadata:output_type -> aero_id.v1.UpdateFileMetadataResponse
-	24,  // 228: aero_id.v1.MessageService.SendMessage:output_type -> aero_id.v1.SendMessageResponse
-	26,  // 229: aero_id.v1.MessageService.GetMessage:output_type -> aero_id.v1.GetMessageResponse
-	28,  // 230: aero_id.v1.MessageService.Inbox:output_type -> aero_id.v1.InboxResponse
-	30,  // 231: aero_id.v1.MessageService.Conversation:output_type -> aero_id.v1.ConversationResponse
-	32,  // 232: aero_id.v1.MessageService.MarkRead:output_type -> aero_id.v1.MarkReadResponse
-	34,  // 233: aero_id.v1.MessageService.UnreadCount:output_type -> aero_id.v1.UnreadCountResponse
-	36,  // 234: aero_id.v1.MessageService.EditMessage:output_type -> aero_id.v1.EditMessageResponse
-	38,  // 235: aero_id.v1.MessageService.DeleteMessage:output_type -> aero_id.v1.DeleteMessageResponse
-	40,  // 236: aero_id.v1.MessageService.MarkConversationRead:output_type -> aero_id.v1.MarkConversationReadResponse
-	42,  // 237: aero_id.v1.MessageService.ReactToMessage:output_type -> aero_id.v1.ReactToMessageResponse
-	44,  // 238: aero_id.v1.MessageService.UnreactMessage:output_type -> aero_id.v1.UnreactMessageResponse
-	48,  // 239: aero_id.v1.CommentService.CreateComment:output_type -> aero_id.v1.CreateCommentResponse
-	50,  // 240: aero_id.v1.CommentService.ListComments:output_type -> aero_id.v1.ListCommentsResponse
-	52,  // 241: aero_id.v1.CommentService.Replies:output_type -> aero_id.v1.RepliesResponse
-	54,  // 242: aero_id.v1.CommentService.DeleteComment:output_type -> aero_id.v1.DeleteCommentResponse
-	56,  // 243: aero_id.v1.CommentService.LikeComment:output_type -> aero_id.v1.LikeCommentResponse
-	58,  // 244: aero_id.v1.CommentService.UnlikeComment:output_type -> aero_id.v1.UnlikeCommentResponse
-	60,  // 245: aero_id.v1.CommentService.ReportComment:output_type -> aero_id.v1.ReportCommentResponse
-	62,  // 246: aero_id.v1.CommentService.HideComment:output_type -> aero_id.v1.HideCommentResponse
-	64,  // 247: aero_id.v1.CommentService.UnhideComment:output_type -> aero_id.v1.UnhideCommentResponse
-	66,  // 248: aero_id.v1.CommentService.EditComment:output_type -> aero_id.v1.EditCommentResponse
-	68,  // 249: aero_id.v1.CommentService.ListReports:output_type -> aero_id.v1.ListReportsResponse
-	70,  // 250: aero_id.v1.CommentService.ResolveReport:output_type -> aero_id.v1.ResolveReportResponse
-	73,  // 251: aero_id.v1.NotificationService.ListNotifications:output_type -> aero_id.v1.ListNotificationsResponse
-	75,  // 252: aero_id.v1.NotificationService.UnreadCount:output_type -> aero_id.v1.NotificationUnreadCountResponse
-	77,  // 253: aero_id.v1.NotificationService.MarkRead:output_type -> aero_id.v1.MarkNotificationReadResponse
-	79,  // 254: aero_id.v1.NotificationService.MarkAllRead:output_type -> aero_id.v1.MarkAllNotificationsReadResponse
-	81,  // 255: aero_id.v1.BlockService.Block:output_type -> aero_id.v1.BlockResponse
-	83,  // 256: aero_id.v1.BlockService.Unblock:output_type -> aero_id.v1.UnblockResponse
-	85,  // 257: aero_id.v1.BlockService.ListBlocked:output_type -> aero_id.v1.ListBlockedResponse
-	88,  // 258: aero_id.v1.SearchService.Search:output_type -> aero_id.v1.SearchResponse
-	91,  // 259: aero_id.v1.PreferenceService.GetPreferences:output_type -> aero_id.v1.GetPreferencesResponse
-	93,  // 260: aero_id.v1.PreferenceService.SetPreferences:output_type -> aero_id.v1.SetPreferencesResponse
-	95,  // 261: aero_id.v1.AdminService.GrantRole:output_type -> aero_id.v1.GrantRoleResponse
-	97,  // 262: aero_id.v1.AdminService.RevokeRole:output_type -> aero_id.v1.RevokeRoleResponse
-	101, // 263: aero_id.v1.AdminService.ListRoles:output_type -> aero_id.v1.ListRolesResponse
-	103, // 264: aero_id.v1.AdminService.ListUserRoles:output_type -> aero_id.v1.ListUserRolesResponse
-	106, // 265: aero_id.v1.AdminService.ListAudit:output_type -> aero_id.v1.ListAuditResponse
-	108, // 266: aero_id.v1.AdminService.Ban:output_type -> aero_id.v1.BanResponse
-	110, // 267: aero_id.v1.AdminService.Unban:output_type -> aero_id.v1.UnbanResponse
-	113, // 268: aero_id.v1.AdminService.ListBans:output_type -> aero_id.v1.ListBansResponse
-	120, // 269: aero_id.v1.AccountService.GetMe:output_type -> aero_id.v1.GetMeResponse
-	122, // 270: aero_id.v1.AccountService.GetProfile:output_type -> aero_id.v1.GetProfileResponse
-	124, // 271: aero_id.v1.AccountService.UpdateProfile:output_type -> aero_id.v1.UpdateProfileResponse
-	126, // 272: aero_id.v1.AccountService.ListSources:output_type -> aero_id.v1.ListAccountSourcesResponse
-	128, // 273: aero_id.v1.AccountService.ListMemberships:output_type -> aero_id.v1.ListAccountMembershipsResponse
-	130, // 274: aero_id.v1.AccountService.GetAccount:output_type -> aero_id.v1.GetAccountResponse
-	132, // 275: aero_id.v1.AccountService.ListAccounts:output_type -> aero_id.v1.ListAccountsResponse
-	136, // 276: aero_id.v1.AggregationService.GetMeOverview:output_type -> aero_id.v1.GetMeOverviewResponse
-	138, // 277: aero_id.v1.AggregationService.GetAccountOverview:output_type -> aero_id.v1.GetAccountOverviewResponse
-	141, // 278: aero_id.v1.AuditLedgerService.ListAuditFacts:output_type -> aero_id.v1.ListAuditFactsResponse
-	145, // 279: aero_id.v1.OperationService.CreateOperation:output_type -> aero_id.v1.CreateOperationResponse
-	147, // 280: aero_id.v1.OperationService.GetOperation:output_type -> aero_id.v1.GetOperationResponse
-	149, // 281: aero_id.v1.OperationService.ListOperations:output_type -> aero_id.v1.ListOperationsResponse
-	151, // 282: aero_id.v1.OperationService.RunOperation:output_type -> aero_id.v1.RunOperationResponse
-	153, // 283: aero_id.v1.OperationService.ReconcileOperation:output_type -> aero_id.v1.ReconcileOperationResponse
-	156, // 284: aero_id.v1.CallbackService.RegisterCallback:output_type -> aero_id.v1.RegisterCallbackResponse
-	158, // 285: aero_id.v1.CallbackService.ListCallbacks:output_type -> aero_id.v1.ListCallbacksResponse
-	165, // 286: aero_id.v1.CallbackService.ListCallbackDeliveries:output_type -> aero_id.v1.ListCallbackDeliveriesResponse
-	167, // 287: aero_id.v1.CallbackService.GetCallbackDelivery:output_type -> aero_id.v1.GetCallbackDeliveryResponse
-	160, // 288: aero_id.v1.CallbackService.DeleteCallback:output_type -> aero_id.v1.DeleteCallbackResponse
-	162, // 289: aero_id.v1.CallbackService.ReplayCallbackDelivery:output_type -> aero_id.v1.ReplayCallbackDeliveryResponse
-	170, // 290: aero_id.v1.SyncJobService.CreateSyncJob:output_type -> aero_id.v1.CreateSyncJobResponse
-	172, // 291: aero_id.v1.SyncJobService.GetSyncJob:output_type -> aero_id.v1.GetSyncJobResponse
-	174, // 292: aero_id.v1.SyncJobService.ListSyncJobs:output_type -> aero_id.v1.ListSyncJobsResponse
-	176, // 293: aero_id.v1.SyncJobService.ReconcileSyncJob:output_type -> aero_id.v1.ReconcileSyncJobResponse
-	218, // [218:294] is the sub-list for method output_type
-	142, // [142:218] is the sub-list for method input_type
-	142, // [142:142] is the sub-list for extension type_name
-	142, // [142:142] is the sub-list for extension extendee
-	0,   // [0:142] is the sub-list for field type_name
+	143, // 97: aero_id.v1.VerifyAuditChainPageResponse.head:type_name -> aero_id.v1.AuditVerificationHead
+	143, // 98: aero_id.v1.VerifyAuditChainPageResponse.last:type_name -> aero_id.v1.AuditVerificationHead
+	187, // 99: aero_id.v1.OperationStep.lease_until:type_name -> google.protobuf.Timestamp
+	188, // 100: aero_id.v1.OperationStep.request_payload:type_name -> google.protobuf.Struct
+	188, // 101: aero_id.v1.OperationStep.result:type_name -> google.protobuf.Struct
+	187, // 102: aero_id.v1.OperationStep.compensation_lease_until:type_name -> google.protobuf.Timestamp
+	188, // 103: aero_id.v1.OperationStep.compensation_result:type_name -> google.protobuf.Struct
+	188, // 104: aero_id.v1.Operation.request_payload:type_name -> google.protobuf.Struct
+	188, // 105: aero_id.v1.Operation.result:type_name -> google.protobuf.Struct
+	187, // 106: aero_id.v1.Operation.created_at:type_name -> google.protobuf.Timestamp
+	187, // 107: aero_id.v1.Operation.updated_at:type_name -> google.protobuf.Timestamp
+	187, // 108: aero_id.v1.Operation.completed_at:type_name -> google.protobuf.Timestamp
+	145, // 109: aero_id.v1.Operation.steps:type_name -> aero_id.v1.OperationStep
+	188, // 110: aero_id.v1.CreateOperationRequest.request_payload:type_name -> google.protobuf.Struct
+	145, // 111: aero_id.v1.CreateOperationRequest.steps:type_name -> aero_id.v1.OperationStep
+	146, // 112: aero_id.v1.CreateOperationResponse.operation:type_name -> aero_id.v1.Operation
+	146, // 113: aero_id.v1.GetOperationResponse.operation:type_name -> aero_id.v1.Operation
+	1,   // 114: aero_id.v1.ListOperationsRequest.page:type_name -> aero_id.v1.Page
+	146, // 115: aero_id.v1.ListOperationsResponse.operations:type_name -> aero_id.v1.Operation
+	146, // 116: aero_id.v1.RunOperationResponse.operation:type_name -> aero_id.v1.Operation
+	146, // 117: aero_id.v1.ReconcileOperationResponse.operation:type_name -> aero_id.v1.Operation
+	157, // 118: aero_id.v1.RegisterCallbackResponse.subscription:type_name -> aero_id.v1.CallbackSubscription
+	1,   // 119: aero_id.v1.ListCallbacksRequest.page:type_name -> aero_id.v1.Page
+	157, // 120: aero_id.v1.ListCallbacksResponse.subscriptions:type_name -> aero_id.v1.CallbackSubscription
+	187, // 121: aero_id.v1.CallbackDeliveryMetadata.lease_until:type_name -> google.protobuf.Timestamp
+	187, // 122: aero_id.v1.CallbackDeliveryMetadata.next_attempt_at:type_name -> google.protobuf.Timestamp
+	187, // 123: aero_id.v1.CallbackDeliveryMetadata.created_at:type_name -> google.protobuf.Timestamp
+	187, // 124: aero_id.v1.CallbackDeliveryMetadata.updated_at:type_name -> google.protobuf.Timestamp
+	1,   // 125: aero_id.v1.ListCallbackDeliveriesRequest.page:type_name -> aero_id.v1.Page
+	166, // 126: aero_id.v1.ListCallbackDeliveriesResponse.deliveries:type_name -> aero_id.v1.CallbackDeliveryMetadata
+	166, // 127: aero_id.v1.GetCallbackDeliveryResponse.delivery:type_name -> aero_id.v1.CallbackDeliveryMetadata
+	188, // 128: aero_id.v1.SyncJob.request:type_name -> google.protobuf.Struct
+	188, // 129: aero_id.v1.SyncJob.result:type_name -> google.protobuf.Struct
+	187, // 130: aero_id.v1.SyncJob.created_at:type_name -> google.protobuf.Timestamp
+	187, // 131: aero_id.v1.SyncJob.updated_at:type_name -> google.protobuf.Timestamp
+	187, // 132: aero_id.v1.SyncJob.completed_at:type_name -> google.protobuf.Timestamp
+	171, // 133: aero_id.v1.CreateSyncJobResponse.job:type_name -> aero_id.v1.SyncJob
+	171, // 134: aero_id.v1.GetSyncJobResponse.job:type_name -> aero_id.v1.SyncJob
+	1,   // 135: aero_id.v1.ListSyncJobsRequest.page:type_name -> aero_id.v1.Page
+	171, // 136: aero_id.v1.ListSyncJobsResponse.jobs:type_name -> aero_id.v1.SyncJob
+	171, // 137: aero_id.v1.ReconcileSyncJobResponse.job:type_name -> aero_id.v1.SyncJob
+	0,   // 138: aero_id.v1.InboxResponse.UsersEntry.value:type_name -> aero_id.v1.User
+	0,   // 139: aero_id.v1.ConversationResponse.UsersEntry.value:type_name -> aero_id.v1.User
+	0,   // 140: aero_id.v1.ListCommentsResponse.UsersEntry.value:type_name -> aero_id.v1.User
+	0,   // 141: aero_id.v1.RepliesResponse.UsersEntry.value:type_name -> aero_id.v1.User
+	0,   // 142: aero_id.v1.ListReportsResponse.UsersEntry.value:type_name -> aero_id.v1.User
+	0,   // 143: aero_id.v1.ListNotificationsResponse.UsersEntry.value:type_name -> aero_id.v1.User
+	3,   // 144: aero_id.v1.FileService.GetFile:input_type -> aero_id.v1.GetFileRequest
+	5,   // 145: aero_id.v1.FileService.ListFiles:input_type -> aero_id.v1.ListFilesRequest
+	7,   // 146: aero_id.v1.FileService.DeleteFile:input_type -> aero_id.v1.DeleteFileRequest
+	9,   // 147: aero_id.v1.FileService.GetDownloadURL:input_type -> aero_id.v1.DownloadURLRequest
+	11,  // 148: aero_id.v1.FileService.ShareFile:input_type -> aero_id.v1.ShareFileRequest
+	13,  // 149: aero_id.v1.FileService.UnshareFile:input_type -> aero_id.v1.UnshareFileRequest
+	15,  // 150: aero_id.v1.FileService.ListSharedWithMe:input_type -> aero_id.v1.ListSharedWithMeRequest
+	16,  // 151: aero_id.v1.FileService.PresignUpload:input_type -> aero_id.v1.PresignUploadRequest
+	18,  // 152: aero_id.v1.FileService.CompleteUpload:input_type -> aero_id.v1.CompleteUploadRequest
+	20,  // 153: aero_id.v1.FileService.UpdateFileMetadata:input_type -> aero_id.v1.UpdateFileMetadataRequest
+	23,  // 154: aero_id.v1.MessageService.SendMessage:input_type -> aero_id.v1.SendMessageRequest
+	25,  // 155: aero_id.v1.MessageService.GetMessage:input_type -> aero_id.v1.GetMessageRequest
+	27,  // 156: aero_id.v1.MessageService.Inbox:input_type -> aero_id.v1.InboxRequest
+	29,  // 157: aero_id.v1.MessageService.Conversation:input_type -> aero_id.v1.ConversationRequest
+	31,  // 158: aero_id.v1.MessageService.MarkRead:input_type -> aero_id.v1.MarkReadRequest
+	33,  // 159: aero_id.v1.MessageService.UnreadCount:input_type -> aero_id.v1.UnreadCountRequest
+	35,  // 160: aero_id.v1.MessageService.EditMessage:input_type -> aero_id.v1.EditMessageRequest
+	37,  // 161: aero_id.v1.MessageService.DeleteMessage:input_type -> aero_id.v1.DeleteMessageRequest
+	39,  // 162: aero_id.v1.MessageService.MarkConversationRead:input_type -> aero_id.v1.MarkConversationReadRequest
+	41,  // 163: aero_id.v1.MessageService.ReactToMessage:input_type -> aero_id.v1.ReactToMessageRequest
+	43,  // 164: aero_id.v1.MessageService.UnreactMessage:input_type -> aero_id.v1.UnreactMessageRequest
+	47,  // 165: aero_id.v1.CommentService.CreateComment:input_type -> aero_id.v1.CreateCommentRequest
+	49,  // 166: aero_id.v1.CommentService.ListComments:input_type -> aero_id.v1.ListCommentsRequest
+	51,  // 167: aero_id.v1.CommentService.Replies:input_type -> aero_id.v1.RepliesRequest
+	53,  // 168: aero_id.v1.CommentService.DeleteComment:input_type -> aero_id.v1.DeleteCommentRequest
+	55,  // 169: aero_id.v1.CommentService.LikeComment:input_type -> aero_id.v1.LikeCommentRequest
+	57,  // 170: aero_id.v1.CommentService.UnlikeComment:input_type -> aero_id.v1.UnlikeCommentRequest
+	59,  // 171: aero_id.v1.CommentService.ReportComment:input_type -> aero_id.v1.ReportCommentRequest
+	61,  // 172: aero_id.v1.CommentService.HideComment:input_type -> aero_id.v1.HideCommentRequest
+	63,  // 173: aero_id.v1.CommentService.UnhideComment:input_type -> aero_id.v1.UnhideCommentRequest
+	65,  // 174: aero_id.v1.CommentService.EditComment:input_type -> aero_id.v1.EditCommentRequest
+	67,  // 175: aero_id.v1.CommentService.ListReports:input_type -> aero_id.v1.ListReportsRequest
+	69,  // 176: aero_id.v1.CommentService.ResolveReport:input_type -> aero_id.v1.ResolveReportRequest
+	72,  // 177: aero_id.v1.NotificationService.ListNotifications:input_type -> aero_id.v1.ListNotificationsRequest
+	74,  // 178: aero_id.v1.NotificationService.UnreadCount:input_type -> aero_id.v1.NotificationUnreadCountRequest
+	76,  // 179: aero_id.v1.NotificationService.MarkRead:input_type -> aero_id.v1.MarkNotificationReadRequest
+	78,  // 180: aero_id.v1.NotificationService.MarkAllRead:input_type -> aero_id.v1.MarkAllNotificationsReadRequest
+	80,  // 181: aero_id.v1.BlockService.Block:input_type -> aero_id.v1.BlockRequest
+	82,  // 182: aero_id.v1.BlockService.Unblock:input_type -> aero_id.v1.UnblockRequest
+	84,  // 183: aero_id.v1.BlockService.ListBlocked:input_type -> aero_id.v1.ListBlockedRequest
+	86,  // 184: aero_id.v1.SearchService.Search:input_type -> aero_id.v1.SearchRequest
+	90,  // 185: aero_id.v1.PreferenceService.GetPreferences:input_type -> aero_id.v1.GetPreferencesRequest
+	92,  // 186: aero_id.v1.PreferenceService.SetPreferences:input_type -> aero_id.v1.SetPreferencesRequest
+	94,  // 187: aero_id.v1.AdminService.GrantRole:input_type -> aero_id.v1.GrantRoleRequest
+	96,  // 188: aero_id.v1.AdminService.RevokeRole:input_type -> aero_id.v1.RevokeRoleRequest
+	100, // 189: aero_id.v1.AdminService.ListRoles:input_type -> aero_id.v1.ListRolesRequest
+	102, // 190: aero_id.v1.AdminService.ListUserRoles:input_type -> aero_id.v1.ListUserRolesRequest
+	104, // 191: aero_id.v1.AdminService.ListAudit:input_type -> aero_id.v1.ListAuditRequest
+	107, // 192: aero_id.v1.AdminService.Ban:input_type -> aero_id.v1.BanRequest
+	109, // 193: aero_id.v1.AdminService.Unban:input_type -> aero_id.v1.UnbanRequest
+	111, // 194: aero_id.v1.AdminService.ListBans:input_type -> aero_id.v1.ListBansRequest
+	119, // 195: aero_id.v1.AccountService.GetMe:input_type -> aero_id.v1.GetMeRequest
+	121, // 196: aero_id.v1.AccountService.GetProfile:input_type -> aero_id.v1.GetProfileRequest
+	123, // 197: aero_id.v1.AccountService.UpdateProfile:input_type -> aero_id.v1.UpdateProfileRequest
+	125, // 198: aero_id.v1.AccountService.ListSources:input_type -> aero_id.v1.ListAccountSourcesRequest
+	127, // 199: aero_id.v1.AccountService.ListMemberships:input_type -> aero_id.v1.ListAccountMembershipsRequest
+	129, // 200: aero_id.v1.AccountService.GetAccount:input_type -> aero_id.v1.GetAccountRequest
+	131, // 201: aero_id.v1.AccountService.ListAccounts:input_type -> aero_id.v1.ListAccountsRequest
+	135, // 202: aero_id.v1.AggregationService.GetMeOverview:input_type -> aero_id.v1.GetMeOverviewRequest
+	137, // 203: aero_id.v1.AggregationService.GetAccountOverview:input_type -> aero_id.v1.GetAccountOverviewRequest
+	140, // 204: aero_id.v1.AuditLedgerService.ListAuditFacts:input_type -> aero_id.v1.ListAuditFactsRequest
+	142, // 205: aero_id.v1.AuditLedgerService.VerifyAuditChainPage:input_type -> aero_id.v1.VerifyAuditChainPageRequest
+	147, // 206: aero_id.v1.OperationService.CreateOperation:input_type -> aero_id.v1.CreateOperationRequest
+	149, // 207: aero_id.v1.OperationService.GetOperation:input_type -> aero_id.v1.GetOperationRequest
+	151, // 208: aero_id.v1.OperationService.ListOperations:input_type -> aero_id.v1.ListOperationsRequest
+	153, // 209: aero_id.v1.OperationService.RunOperation:input_type -> aero_id.v1.RunOperationRequest
+	155, // 210: aero_id.v1.OperationService.ReconcileOperation:input_type -> aero_id.v1.ReconcileOperationRequest
+	158, // 211: aero_id.v1.CallbackService.RegisterCallback:input_type -> aero_id.v1.RegisterCallbackRequest
+	160, // 212: aero_id.v1.CallbackService.ListCallbacks:input_type -> aero_id.v1.ListCallbacksRequest
+	167, // 213: aero_id.v1.CallbackService.ListCallbackDeliveries:input_type -> aero_id.v1.ListCallbackDeliveriesRequest
+	169, // 214: aero_id.v1.CallbackService.GetCallbackDelivery:input_type -> aero_id.v1.GetCallbackDeliveryRequest
+	162, // 215: aero_id.v1.CallbackService.DeleteCallback:input_type -> aero_id.v1.DeleteCallbackRequest
+	164, // 216: aero_id.v1.CallbackService.ReplayCallbackDelivery:input_type -> aero_id.v1.ReplayCallbackDeliveryRequest
+	172, // 217: aero_id.v1.SyncJobService.CreateSyncJob:input_type -> aero_id.v1.CreateSyncJobRequest
+	174, // 218: aero_id.v1.SyncJobService.GetSyncJob:input_type -> aero_id.v1.GetSyncJobRequest
+	176, // 219: aero_id.v1.SyncJobService.ListSyncJobs:input_type -> aero_id.v1.ListSyncJobsRequest
+	178, // 220: aero_id.v1.SyncJobService.ReconcileSyncJob:input_type -> aero_id.v1.ReconcileSyncJobRequest
+	4,   // 221: aero_id.v1.FileService.GetFile:output_type -> aero_id.v1.GetFileResponse
+	6,   // 222: aero_id.v1.FileService.ListFiles:output_type -> aero_id.v1.ListFilesResponse
+	8,   // 223: aero_id.v1.FileService.DeleteFile:output_type -> aero_id.v1.DeleteFileResponse
+	10,  // 224: aero_id.v1.FileService.GetDownloadURL:output_type -> aero_id.v1.DownloadURLResponse
+	12,  // 225: aero_id.v1.FileService.ShareFile:output_type -> aero_id.v1.ShareFileResponse
+	14,  // 226: aero_id.v1.FileService.UnshareFile:output_type -> aero_id.v1.UnshareFileResponse
+	6,   // 227: aero_id.v1.FileService.ListSharedWithMe:output_type -> aero_id.v1.ListFilesResponse
+	17,  // 228: aero_id.v1.FileService.PresignUpload:output_type -> aero_id.v1.PresignUploadResponse
+	19,  // 229: aero_id.v1.FileService.CompleteUpload:output_type -> aero_id.v1.CompleteUploadResponse
+	21,  // 230: aero_id.v1.FileService.UpdateFileMetadata:output_type -> aero_id.v1.UpdateFileMetadataResponse
+	24,  // 231: aero_id.v1.MessageService.SendMessage:output_type -> aero_id.v1.SendMessageResponse
+	26,  // 232: aero_id.v1.MessageService.GetMessage:output_type -> aero_id.v1.GetMessageResponse
+	28,  // 233: aero_id.v1.MessageService.Inbox:output_type -> aero_id.v1.InboxResponse
+	30,  // 234: aero_id.v1.MessageService.Conversation:output_type -> aero_id.v1.ConversationResponse
+	32,  // 235: aero_id.v1.MessageService.MarkRead:output_type -> aero_id.v1.MarkReadResponse
+	34,  // 236: aero_id.v1.MessageService.UnreadCount:output_type -> aero_id.v1.UnreadCountResponse
+	36,  // 237: aero_id.v1.MessageService.EditMessage:output_type -> aero_id.v1.EditMessageResponse
+	38,  // 238: aero_id.v1.MessageService.DeleteMessage:output_type -> aero_id.v1.DeleteMessageResponse
+	40,  // 239: aero_id.v1.MessageService.MarkConversationRead:output_type -> aero_id.v1.MarkConversationReadResponse
+	42,  // 240: aero_id.v1.MessageService.ReactToMessage:output_type -> aero_id.v1.ReactToMessageResponse
+	44,  // 241: aero_id.v1.MessageService.UnreactMessage:output_type -> aero_id.v1.UnreactMessageResponse
+	48,  // 242: aero_id.v1.CommentService.CreateComment:output_type -> aero_id.v1.CreateCommentResponse
+	50,  // 243: aero_id.v1.CommentService.ListComments:output_type -> aero_id.v1.ListCommentsResponse
+	52,  // 244: aero_id.v1.CommentService.Replies:output_type -> aero_id.v1.RepliesResponse
+	54,  // 245: aero_id.v1.CommentService.DeleteComment:output_type -> aero_id.v1.DeleteCommentResponse
+	56,  // 246: aero_id.v1.CommentService.LikeComment:output_type -> aero_id.v1.LikeCommentResponse
+	58,  // 247: aero_id.v1.CommentService.UnlikeComment:output_type -> aero_id.v1.UnlikeCommentResponse
+	60,  // 248: aero_id.v1.CommentService.ReportComment:output_type -> aero_id.v1.ReportCommentResponse
+	62,  // 249: aero_id.v1.CommentService.HideComment:output_type -> aero_id.v1.HideCommentResponse
+	64,  // 250: aero_id.v1.CommentService.UnhideComment:output_type -> aero_id.v1.UnhideCommentResponse
+	66,  // 251: aero_id.v1.CommentService.EditComment:output_type -> aero_id.v1.EditCommentResponse
+	68,  // 252: aero_id.v1.CommentService.ListReports:output_type -> aero_id.v1.ListReportsResponse
+	70,  // 253: aero_id.v1.CommentService.ResolveReport:output_type -> aero_id.v1.ResolveReportResponse
+	73,  // 254: aero_id.v1.NotificationService.ListNotifications:output_type -> aero_id.v1.ListNotificationsResponse
+	75,  // 255: aero_id.v1.NotificationService.UnreadCount:output_type -> aero_id.v1.NotificationUnreadCountResponse
+	77,  // 256: aero_id.v1.NotificationService.MarkRead:output_type -> aero_id.v1.MarkNotificationReadResponse
+	79,  // 257: aero_id.v1.NotificationService.MarkAllRead:output_type -> aero_id.v1.MarkAllNotificationsReadResponse
+	81,  // 258: aero_id.v1.BlockService.Block:output_type -> aero_id.v1.BlockResponse
+	83,  // 259: aero_id.v1.BlockService.Unblock:output_type -> aero_id.v1.UnblockResponse
+	85,  // 260: aero_id.v1.BlockService.ListBlocked:output_type -> aero_id.v1.ListBlockedResponse
+	88,  // 261: aero_id.v1.SearchService.Search:output_type -> aero_id.v1.SearchResponse
+	91,  // 262: aero_id.v1.PreferenceService.GetPreferences:output_type -> aero_id.v1.GetPreferencesResponse
+	93,  // 263: aero_id.v1.PreferenceService.SetPreferences:output_type -> aero_id.v1.SetPreferencesResponse
+	95,  // 264: aero_id.v1.AdminService.GrantRole:output_type -> aero_id.v1.GrantRoleResponse
+	97,  // 265: aero_id.v1.AdminService.RevokeRole:output_type -> aero_id.v1.RevokeRoleResponse
+	101, // 266: aero_id.v1.AdminService.ListRoles:output_type -> aero_id.v1.ListRolesResponse
+	103, // 267: aero_id.v1.AdminService.ListUserRoles:output_type -> aero_id.v1.ListUserRolesResponse
+	106, // 268: aero_id.v1.AdminService.ListAudit:output_type -> aero_id.v1.ListAuditResponse
+	108, // 269: aero_id.v1.AdminService.Ban:output_type -> aero_id.v1.BanResponse
+	110, // 270: aero_id.v1.AdminService.Unban:output_type -> aero_id.v1.UnbanResponse
+	113, // 271: aero_id.v1.AdminService.ListBans:output_type -> aero_id.v1.ListBansResponse
+	120, // 272: aero_id.v1.AccountService.GetMe:output_type -> aero_id.v1.GetMeResponse
+	122, // 273: aero_id.v1.AccountService.GetProfile:output_type -> aero_id.v1.GetProfileResponse
+	124, // 274: aero_id.v1.AccountService.UpdateProfile:output_type -> aero_id.v1.UpdateProfileResponse
+	126, // 275: aero_id.v1.AccountService.ListSources:output_type -> aero_id.v1.ListAccountSourcesResponse
+	128, // 276: aero_id.v1.AccountService.ListMemberships:output_type -> aero_id.v1.ListAccountMembershipsResponse
+	130, // 277: aero_id.v1.AccountService.GetAccount:output_type -> aero_id.v1.GetAccountResponse
+	132, // 278: aero_id.v1.AccountService.ListAccounts:output_type -> aero_id.v1.ListAccountsResponse
+	136, // 279: aero_id.v1.AggregationService.GetMeOverview:output_type -> aero_id.v1.GetMeOverviewResponse
+	138, // 280: aero_id.v1.AggregationService.GetAccountOverview:output_type -> aero_id.v1.GetAccountOverviewResponse
+	141, // 281: aero_id.v1.AuditLedgerService.ListAuditFacts:output_type -> aero_id.v1.ListAuditFactsResponse
+	144, // 282: aero_id.v1.AuditLedgerService.VerifyAuditChainPage:output_type -> aero_id.v1.VerifyAuditChainPageResponse
+	148, // 283: aero_id.v1.OperationService.CreateOperation:output_type -> aero_id.v1.CreateOperationResponse
+	150, // 284: aero_id.v1.OperationService.GetOperation:output_type -> aero_id.v1.GetOperationResponse
+	152, // 285: aero_id.v1.OperationService.ListOperations:output_type -> aero_id.v1.ListOperationsResponse
+	154, // 286: aero_id.v1.OperationService.RunOperation:output_type -> aero_id.v1.RunOperationResponse
+	156, // 287: aero_id.v1.OperationService.ReconcileOperation:output_type -> aero_id.v1.ReconcileOperationResponse
+	159, // 288: aero_id.v1.CallbackService.RegisterCallback:output_type -> aero_id.v1.RegisterCallbackResponse
+	161, // 289: aero_id.v1.CallbackService.ListCallbacks:output_type -> aero_id.v1.ListCallbacksResponse
+	168, // 290: aero_id.v1.CallbackService.ListCallbackDeliveries:output_type -> aero_id.v1.ListCallbackDeliveriesResponse
+	170, // 291: aero_id.v1.CallbackService.GetCallbackDelivery:output_type -> aero_id.v1.GetCallbackDeliveryResponse
+	163, // 292: aero_id.v1.CallbackService.DeleteCallback:output_type -> aero_id.v1.DeleteCallbackResponse
+	165, // 293: aero_id.v1.CallbackService.ReplayCallbackDelivery:output_type -> aero_id.v1.ReplayCallbackDeliveryResponse
+	173, // 294: aero_id.v1.SyncJobService.CreateSyncJob:output_type -> aero_id.v1.CreateSyncJobResponse
+	175, // 295: aero_id.v1.SyncJobService.GetSyncJob:output_type -> aero_id.v1.GetSyncJobResponse
+	177, // 296: aero_id.v1.SyncJobService.ListSyncJobs:output_type -> aero_id.v1.ListSyncJobsResponse
+	179, // 297: aero_id.v1.SyncJobService.ReconcileSyncJob:output_type -> aero_id.v1.ReconcileSyncJobResponse
+	221, // [221:298] is the sub-list for method output_type
+	144, // [144:221] is the sub-list for method input_type
+	144, // [144:144] is the sub-list for extension type_name
+	144, // [144:144] is the sub-list for extension extendee
+	0,   // [0:144] is the sub-list for field type_name
 }
 
 func init() { file_aero_id_v1_aero_id_proto_init() }
@@ -11507,7 +11819,7 @@ func file_aero_id_v1_aero_id_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aero_id_v1_aero_id_proto_rawDesc), len(file_aero_id_v1_aero_id_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   184,
+			NumMessages:   187,
 			NumExtensions: 0,
 			NumServices:   14,
 		},

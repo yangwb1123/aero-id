@@ -256,6 +256,146 @@ Payload data is allow-listed and redacted at the connector boundary; sources
 must never return passwords, tokens, cookies, MFA/recovery material, object
 bytes, unrestricted message bodies, or source credentials.
 
+## Pinned Aero Vault tenant fields for the local console
+
+The approved `aero-vault.tenants` business view is pinned to Aero Vault HEAD
+`aa60f7601ab48293dfec7b9d826b28dcb1da3ef2`, public
+`GET /v1/internal/account-summary`, `internal/api/rest/account_summary.go`
+SHA-256 `1109d27ae626c889527e712594d49e092dc657fdc081b7c1431d3c291847b84f`.
+The public seam file was clean when inspected. This is versioned local source
+inspection, **not a deployed contract-suite pass, source activation or production
+acceptance**; synthetic fixtures do not define the source semantics.
+
+`accountSummaryDatasets` returns exactly this approved field shape:
+
+```text
+datasets["aero-vault.tenants"] = {"items":[{"id":request.TenantID,"status":status}]}
+```
+
+`id` is the original opaque source tenant ID, not an aero-id account UUID,
+workspace or bucket. `accountSummaryTenant` reports `active` for a known active
+tenant and `unknown` when no tenant row was found. A known non-active tenant is
+rejected at the source boundary; it does not return new suspended/disabled/ban
+values. Do not infer deactivation from403 or human identity linkage from unknown.
+The handler also requires machine identity, matching tenant/region, current
+source resource authorization (before and after materialization), and successful
+read auditing. Those existing connector/service/source boundaries remain in
+force; the browser neither calls this source seam nor activates it.
+
+The console maps only `items[].id/status`, never `tenant_id`, `name`, aliases or
+nested `data`. Missing fields, bad types, valid empty lists, unknown and unsupported
+states remain distinct; unsupported status text and arbitrary source error bodies
+are not rendered, and no active/zero/default lifecycle is supplied. It reuses the
+64-snapshot and first-50-row validation/display budgets: wrong-source/duplicate
+snapshots, bad items/visible rows and duplicate visible IDs are not successful empty
+results. The suffix is explicitly unvalidated/unshown, not a source total; truncated
+or missing fields cannot establish a complete empty result.
+
+The existing resources, overview and explicitly submitted data-scope results share
+`ResourceSummaryPanel`, with the tenant descriptor appended after the original
+usage/buckets/workspaces indexes. Unselected datasets are not shown as read; admin
+target reads do not borrow the caller's own dataset eligibility. Source, region,
+version, generated/synced/expiry times and partial/stale/unavailable/truncation
+warnings stay visible and independent of the reported tenant state. Active is not
+Snaplink identity health, connector enablement, source health or a resource grant;
+unknown is not an unlinked human. No coverage/complete, cross-source instant or
+operation-causal projection visibility is established by this UI.
+
+Explicit local refresh reuses only the existing GETs; it does not POST, enable a
+connector, poll, synchronize, fan out to sources or provide tenant/status management
+or a source-login URL. Existing verified caller, tenant/account/home, selected scope,
+generation/cancellation/late-result/unmount guards and sanitized errors remain.
+The independent `vault-tenant-summary` browser fixture is synthetic and GET-only;
+Chrome execution belongs to the host controller, not the worker. Real OIDC, source
+activation/authorization, the deployed Vault contract suite, storage/integration,
+retention/Legal Hold and cross-region acceptance remain separate release gates.
+
+## Pinned Aero IM notification fields for the local console
+
+The approved `aero-im.notifications` view is pinned to clean Aero IM HEAD
+`f6857f2c96931b13293aa206456b039db47ab0d3`, public `GET /internal/account-summary`,
+`crates/aero-server/src/integrations/account_summary.rs` SHA-256
+`7e153595aecccd3240bf9b9963fba899f525d8dff1e6f1188b34bdbb41e855af`.
+The exact pure `notification_dataset` builder and original Notification/ULID types
+were independently compiled and characterized with the real dependency feature
+graph (no `serde-human-readable`), offline and without source DB/network access.
+This is versioned public-seam/serialization evidence, **not live deployment,
+authorization, source enablement or production acceptance**. Synthetic fixtures
+consume this contract; they do not define it.
+
+The exact data root has `items`, `unread_count`, `truncated`, `source_account_status`.
+The source fetches 51 to return the first 50 items and detect source truncation.
+`unread_count` is an independent source u64 query result, not a count of visible
+rows/unread rows, a source total, a globally simultaneous snapshot or a causal
+watermark. The browser accepts only nonnegative safe integers, without coercion,
+zero defaults or equality checks against this bounded list. `source_account_status`
+is exactly active/not_found. A not_found result must be `items:[], unread_count:0,
+truncated:false`: show an unlinked IM source account, not an empty inbox or normal
+unread zero, never a Snaplink identity lifecycle decision or a JIT account creation.
+Active is only a source report, not a grant, connector enablement or health signal.
+
+Each item has exactly the approved fields `notification_id`, `room_id`, `message_id`,
+`kind`, `actor_id`, `created_at`, `read_at`, `aggregate_count`, `importance_score`.
+IDs are opaque source ULID strings, not aero-id account UUIDs. Kind is one of
+mention/reply/reaction/saved_search/aggregate_reply, mapped to fixed readable labels.
+Actor is explicitly null or a source reference; aggregate_count is null/u32, never
+supplied as a browser default. Importance is finite [0,1], a source heuristic, not
+a priority/authorization authority. Unknown states/types/error text are not echoed.
+No aliases/nested-data fallback, participant inbox owner ID, content/blocks/body,
+ACL, credentials, arbitrary JSON or invented source resource/login URLs are shown.
+
+**Builder time serialization is not Notification's field-level RFC3339 attribute.**
+The builder uses `json!(notification.created_at/read_at)`, which serializes the time
+value independently as this exact nine-integer tuple:
+
+```text
+[year, ordinal_day, hour, minute, second, nanosecond,
+ offset_hour, offset_minute, offset_second]
+[2026, 303, 12, 34, 56, 123456789, 5, 30, 0]
+=> 2026-10-30T12:34:56.123456789+05:30
+```
+
+The same Notification serialized as a whole has an RFC3339 string, but that is not
+the summary wire. `read_at:None` is an explicit null key. The console validates
+length/integer shape, year -9999..9999, Gregorian leap/ordinal bounds, hour/minute/
+second/nanosecond ranges, offset components and consistent nonzero offset signs.
+Rendering preserves all nine nanosecond digits and the original offset without
+JS Date/Date.parse, millisecond normalization, year 0–99 aliases, string guessing
+or array coercion. Strings are unsupported; malformed tuples get a fixed invalid
+message. Only explicit null means source-reported unread; only a valid tuple means
+source-reported read. Missing/invalid/unsupported read_at stays unknown. Source
+metadata (including empty/missing/invalid values) is independent and never fills
+row times.
+
+The shared panel serves original Resources/Overview and explicitly submitted
+Data/Admin results. Its notification descriptor is appended after indexes 0–3.
+Without a returned notification snapshot or submitted scope containing this
+dataset, no notification business block is created: catalog/registered/global or
+source-level errors alone do not establish a notification request. An explicitly
+selected but absent dataset retains fixed missing/disabled/denied/fault guidance.
+Unselected data is not shown as read; ordinary blank-datasets GET compatibility
+does not enlarge any command scope, and admin targets do not borrow self eligibility.
+
+The existing 64-snapshot/first-50-visible-row budgets remain. Wrong-source/duplicate
+snapshots, bad visible references or duplicate notification IDs cannot become a
+successful empty result. Unvalidated/unshown suffixes are not source totals.
+Missing, valid empty, not_found, invalid, unsupported, deny, unknown/unavailable,
+stale, partial and source/local truncation remain distinct. Source/region/version/
+generated_at/last_synced_at/expires_at stay visible; historical notification
+summaries are not current unread counts or operation eligibility. No coverage/
+complete or cross-source causal guarantee is created. Current verified caller,
+tenant/account/home, successful submitted scope, generation/cancellation/unmount/
+late-result guards, resource_authorization:unknown and authorization_version:
+unsupported stay unchanged. Notification processing remains IM-owned.
+
+Only original local eventual GETs and explicit refresh are reused: no POST, poll,
+sync, source fan-out/retry, connector activation, read/delete/batch mutation or new
+notification authority. Independent im-notification-summary fixture checkpoints
+are appended after all inherited 206; case selection and visit reload parameters
+are separate. The worker does not launch Chrome; the host records browser results.
+Real OIDC/source authorization/deployment, full integration, trusted storage/MinIO,
+WORM/receiver, retention/Legal Hold, cross-region and R0–R4 remain external gates.
+
 ## Commands and reconciliation
 
 The optional erase command is `POST` to the configured `erase_path` with a JSON

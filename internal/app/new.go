@@ -272,6 +272,7 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 			Search: svcs.searchSvc, Preferences: svcs.prefSvc, Admin: svcs.adminSvc, Bans: svcs.banSvc, Accounts: svcs.accountSvc,
 			Aggregation: svcs.aggregationSvc, Audit: auditLedger, Operations: svcs.operationSvc, Callbacks: callbackSvc, SyncJobs: svcs.syncJobSvc,
 			EventIngest: svcs.eventIngestSvc, EventBindings: buildEventSourceBindings(cfg.EventIngest.Bindings),
+			AuditVerification: svcs.auditVerificationSvc,
 		})
 	// Standard ops surface: health (reported SERVING) and, when enabled, reflection.
 	grpcHealth := grpcsrv.RegisterHealth(grpcServer)

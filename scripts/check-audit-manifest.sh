@@ -32,6 +32,7 @@ ROOT="internal/service"
 # this table — their rows were removed with the calls (the gate tolerates
 # orphan rows by design: a row with no matching call is inert).
 MANIFEST=(
+  "internal/service/audit_verification_audit.go|auditVerificationPageFact|standalone-fact|-"
   "internal/service/account.go|account.viewed|standalone-fact|-"
   "internal/service/account.go|account.listed|standalone-fact|-"
   "internal/service/agent_membership.go|agent.membership.checked|standalone-fact|-"

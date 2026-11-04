@@ -37,6 +37,7 @@ var pinnedGatedMethods = []string{
 	"/aero_id.v1.AdminService/GrantRole",
 	"/aero_id.v1.AdminService/RevokeRole",
 	"/aero_id.v1.AuditLedgerService/ListAuditFacts",
+	"/aero_id.v1.AuditLedgerService/VerifyAuditChainPage",
 	"/aero_id.v1.AccountService/GetAccount",
 	"/aero_id.v1.AccountService/ListAccounts",
 	"/aero_id.v1.AggregationService/GetAccountOverview",

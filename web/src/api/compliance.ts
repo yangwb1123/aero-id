@@ -1,4 +1,5 @@
 import type { JsonRecord } from "../types";
+import { isTaskStatus } from "./taskStatus";
 import {
   AeroIdError,
   AeroIdTransport,
@@ -77,6 +78,42 @@ export class ComplianceClient {
         body: { idempotency_key: key },
       }),
     );
+  }
+
+  // Separate from the initial export signature: a continuation always uses the
+  // original parent and the server's durable per-parent business key.
+  async createAuditExportContinuation(parentID: string): Promise<JsonRecord> {
+    if (
+      typeof parentID !== "string" ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(parentID) ||
+      parentID === "00000000-0000-0000-0000-000000000000"
+    )
+      throw new AeroIdError(
+        0,
+        "request.invalid",
+        "审计续窗需要原父任务规范 UUID",
+      );
+    const key = `audit-export-continuation:${parentID}`;
+    const data = dataOf(
+      await this.transport.request("POST", "/audit/export", {
+        idempotencyKey: key,
+        body: { idempotency_key: key, continuation_job_id: parentID },
+      }),
+    );
+    if (
+      typeof data.job_id !== "string" ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(data.job_id) ||
+      data.job_id === "00000000-0000-0000-0000-000000000000" ||
+      data.job_id === parentID ||
+      !isTaskStatus(data.status, "job_id")
+    )
+      throw new AeroIdError(
+        0,
+        "response.invalid",
+        "续窗回执无效；保留原父与原键，仅 GET 核实",
+      );
+    // Never expose or follow the untrusted creation response's download URL.
+    return { job_id: data.job_id, status: data.status };
   }
 
   async runAuditAnchors(idempotencyKey: string): Promise<JsonRecord> {

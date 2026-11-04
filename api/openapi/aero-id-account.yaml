@@ -180,6 +180,7 @@ paths:
   /me/activity:
     get:
       operationId: listMyActivity
+      description: Local redacted activity page for the authenticated account. The default eventual read and cursor pagination do not trigger source synchronization. An empty page or partial=false does not establish full source coverage.
       parameters:
         - {$ref: '#/components/parameters/Cursor'}
         - {$ref: '#/components/parameters/Limit'}
@@ -471,6 +472,39 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  /audit/verify-page:
+    get:
+      operationId: verifyAuditChainPage
+      security: [{snaplinkBearer: []}]
+      description: >-
+        Bounded local verification with current audit.read and verified tenant,
+        actor, issuer and client on every page. First request requires exact source
+        and unprefixed partition; continuation uses the opaque authenticated cursor.
+        Repeated selectors/limit must match. Unknown/duplicate/empty query fields
+        are rejected. Intermediate pages are never verified. Empty means no
+        verifiable records, not an integrity proof. The original head is fixed;
+        later appends (including page-read audit facts) are not chased. Not a
+        cross-page MVCC snapshot, external anchor or WORM attestation.
+      parameters:
+        - {name: source, in: query, schema: {type: string, minLength: 1, maxLength: 128}}
+        - {name: partition, in: query, schema: {type: string, minLength: 1, maxLength: 256}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: cursor, in: query, schema: {type: string, minLength: 1, maxLength: 8192}}
+      responses:
+        '200':
+          description: >-
+            A durably audited page of verification progress, not ledger payloads.
+            All sequence/count fields are canonical decimal strings. No-store.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditVerificationEnvelope'}
+        '400': {description: 'Invalid input or expired/tampered/mismatched continuation.', $ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {description: 'Chain gap, unsupported version or integrity failure (audit.chain_invalid).', $ref: '#/components/responses/Error'}
+        '503': {description: 'Authorization/query/byte-budget failure, or audit.ingest_failed. No page returned.', $ref: '#/components/responses/Error'}
   /audit/verify:
     get:
       operationId: verifyAuditChain
@@ -1117,6 +1151,35 @@ components:
       description: Keyset-paginated operation list.
       content: {application/json: {schema: {$ref: '#/components/schemas/OperationListEnvelope'}}}
   schemas:
+    AuditVerificationHead:
+      type: object
+      required: [id, chain_sequence, record_hash, signature_version]
+      properties:
+        id: {type: string, description: 'Original row UUID; empty only for the explicit empty-chain result.'}
+        chain_sequence: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
+        record_hash: {type: string, maxLength: 64}
+        signature_version: {type: integer, enum: [0, 1]}
+    AuditVerificationEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [source, partition, head, last, page_start_sequence, page_count, verified_count, limit, next_cursor, complete, verified, empty, status]
+          properties:
+            source: {type: string, maxLength: 128}
+            partition: {type: string, maxLength: 385, description: 'Canonical verified-tenant-prefixed partition.'}
+            head: {$ref: '#/components/schemas/AuditVerificationHead'}
+            last: {$ref: '#/components/schemas/AuditVerificationHead'}
+            page_start_sequence: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
+            page_count: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
+            verified_count: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
+            limit: {type: integer, minimum: 1, maximum: 100}
+            next_cursor: {type: string, maxLength: 8192}
+            complete: {type: boolean}
+            verified: {type: boolean, description: 'True only on nonempty terminal endpoint match.'}
+            empty: {type: boolean}
+            status: {type: string, enum: [in_progress, verified, empty]}
     CommandIntentRequest:
       type: object
       additionalProperties: false
@@ -1317,6 +1380,76 @@ components:
             memberships: {type: array, items: {type: object}}
     AggregateEnvelope:
       type: object
+      description: >-
+        Existing local projection envelope; this description adds no wire fields, registry entries,
+        capabilities or authorization. The console appends an approved aero-vault.tenants view after
+        usage/buckets/workspaces, shared by resources, overview and explicitly submitted data scopes.
+        It maps only snapshots[].data.items[].id/status for source aero-vault. Evidence is the public
+        GET /v1/internal/account-summary at Aero Vault HEAD aa60f7601ab48293dfec7b9d826b28dcb1da3ef2,
+        internal/api/rest/account_summary.go SHA-256
+        1109d27ae626c889527e712594d49e092dc657fdc081b7c1431d3c291847b84f,
+        accountSummaryDatasets/accountSummaryTenant (see docs/contracts/source-account-summary.md).
+        id is the original opaque Vault tenant ID, not an account UUID, workspace or bucket.
+        A known active tenant reports active; no tenant row reports unknown; a known non-active
+        tenant is denied at the source boundary, not returned as suspended/disabled/ban. A 403
+        does not imply tenant deactivation, and unknown does not imply an unlinked human identity.
+        Missing, invalid, empty and unsupported values remain distinct; no aliases, nested-data
+        fallback, coercion, defaults or arbitrary status/error-body rendering. The UI retains its
+        64-snapshot and first-50-visible-row budgets, rejects wrong-source/duplicate snapshots and
+        invalid/duplicate visible IDs, and labels the suffix unvalidated/unshown, never a source total.
+        Source/region/version/generated_at/last_synced_at/expires_at and partial/stale/unavailable/
+        truncation remain separate from tenant status, connector enablement, eligibility and source ACLs.
+        Neither active nor freshness is a Snaplink identity state, health check or resource grant;
+        no coverage/complete, cross-source instant or task-causal visibility is established here.
+        Unselected datasets are not presented as read; admin target reads do not borrow the caller's
+        own dataset grant/denial. Explicit local refresh uses existing GETs only, without POST,
+        polling, synchronization, source fan-out or tenant/status management. Existing eventual/
+        bounded/strong semantics remain unchanged. Pinned local source inspection and synthetic
+        browser fixtures are not deployment acceptance or connector enablement.
+        The console also appends aero-im.notifications after descriptor indexes 0-3, without
+        changing wire fields or registry. Default resources/overview add no notification card
+        unless a notification snapshot is returned; catalog/registered or source/global errors
+        alone do not establish that scope. Explicit Data/Admin scope containing notifications
+        retains fixed missing/disabled/denied/fault guidance when no snapshot is returned.
+        Unselected datasets are not shown as read; blank-datasets GET compatibility does not
+        enlarge command scope, and admin target reads do not borrow self dataset eligibility.
+        Pinned evidence is Aero IM clean HEAD f6857f2c96931b13293aa206456b039db47ab0d3,
+        public GET /internal/account-summary, crates/aero-server/src/integrations/account_summary.rs
+        SHA-256 7e153595aecccd3240bf9b9963fba899f525d8dff1e6f1188b34bdbb41e855af.
+        The exact pure builder and original Notification/ULID types were independently compiled
+        with the real dependency feature graph, without serde-human-readable; this is not live
+        source authorization/deployment acceptance. Synthetic fixtures consume, not define, it.
+        Notification data has items/unread_count/truncated/source_account_status; each item maps
+        notification_id/room_id/message_id/kind/actor_id/created_at/read_at/aggregate_count/importance_score.
+        IDs are opaque source ULIDs, not account UUIDs. Kind is exactly mention/reply/reaction/
+        saved_search/aggregate_reply with fixed readable labels. Actor is null or a source ID,
+        aggregate_count is null/u32 without defaults, importance is a finite [0,1] source heuristic,
+        not a priority or authorization authority. No participant_id/content/blocks/body/ACL/
+        credentials, arbitrary JSON, aliases/nested-data fallback or invented source URLs.
+        Crucially builder json!(created_at/read_at) uses the nine-integer time tuple
+        [year,ordinal_day,hour,minute,second,nanosecond,offset_hour,offset_minute,offset_second],
+        NOT Notification field-level RFC3339 strings. The console validates length/integer shape,
+        year -9999..9999, Gregorian leap/ordinal and component bounds and consistent offset signs,
+        rendering nine nanosecond digits and original offset without JS Date, millisecond loss,
+        year 0-99 aliasing, string guessing or array coercion. Strings are unsupported; bad tuples
+        get fixed diagnostics. Only explicit read_at null means source-reported unread; a valid
+        tuple means read; missing/invalid remains unknown. Metadata never supplies row time.
+        unread_count is an independent source u64 query, accepted only as a nonnegative safe integer,
+        never coerced/defaulted/equated with the first-50 visible list or unread row count; it is
+        not a source total, globally simultaneous snapshot or causal watermark. Source fetches 51
+        to detect truncation. source_account_status is active/not_found; not_found must have
+        items empty, unread_count 0, truncated false and means unlinked IM account, not an empty
+        inbox, normal unread zero or Snaplink identity lifecycle. No JIT creation. Active does not
+        grant resource access or imply enablement/health. Missing/invalid/unsupported/denied/
+        unknown/unavailable/stale/partial and source/local truncation remain distinct. Historical
+        notification summaries do not establish current unread counts or operation eligibility.
+        The 64-snapshot/50-visible-row budgets, duplicate/wrong-source/invalid-visible-ID rejection,
+        metadata and original caller/tenant/account/home, scope/generation/cancellation/late-result
+        guards remain; unvalidated/unshown suffixes are not totals. resource_authorization unknown
+        and authorization_version unsupported remain. Only original local eventual GET/explicit
+        refresh is reused, with no POST/poll/sync/source fan-out/retry or notification mutation.
+        Notification processing stays IM-owned; host browser fixtures do not accept production,
+        real OIDC/source deployment, storage/WORM, retention/Legal Hold or cross-region gates.
       properties:
         data:
           type: object
@@ -1537,16 +1670,23 @@ components:
             next_cursor: {type: string}
     ActivityEnvelope:
       type: object
+      required: [data]
+      description: Local activity query metadata, not complete history, source health or a causal projection watermark. No coverage/complete or source-version field is published here.
       properties:
         data:
           type: object
+          required: [events, next_cursor, partial, generated_at, source_errors, stale_datasets]
           properties:
-            events: {type: array, items: {type: object}}
-            next_cursor: {type: string}
-            partial: {type: boolean}
-            generated_at: {type: string, format: date-time}
-            source_errors: {type: object, additionalProperties: {type: string}}
-            stale_datasets: {type: array, items: {type: string}}
+            events:
+              type: array
+              nullable: true
+              description: Redacted local events. The existing Go nil slice serializes as null for an empty page; neither null nor an empty array proves the source has no activity.
+              items: {type: object}
+            next_cursor: {type: string, description: 'Opaque original continuation cursor; empty means stop paging this local query, not complete source coverage.'}
+            partial: {type: boolean, description: 'Partial result reported by this aggregation. False is not a completeness or freshness guarantee.'}
+            generated_at: {type: string, format: date-time, description: 'This aggregation response generation time only; not event occurred_at, source version, source freshness or a causal watermark.'}
+            source_errors: {type: object, nullable: true, additionalProperties: {type: string}, description: 'Reported source error codes; null is the existing nil-map serialization and no entries does not prove source health.'}
+            stale_datasets: {type: array, nullable: true, items: {type: string}, description: 'Reported stale dataset IDs; null is the existing nil-slice serialization and no entries does not prove source freshness.'}
     ReplayRequest:
       type: object
       properties:
@@ -1714,18 +1854,19 @@ components:
     AuditExportRequest:
       type: object
       properties:
-        continuation_job_id: {type: string, format: uuid, description: Resume the next bounded window from a completed audit export job in the same tenant and account.}
+        idempotency_key: {type: string, description: Original business key; header fallback is supported. For a continuation the service enforces audit-export-continuation:<canonical parent UUID> durably.}
+        continuation_job_id: {type: string, format: uuid, description: Original audit-export parent UUID. Continue one bounded window only from a completed or partially_completed parent belonging to the current actor/tenant/self account with a private server cursor. No browser cursor; no regeneration or TTL extension of the parent artifact.}
     AuditExportEnvelope:
       type: object
       required: [data]
       properties:
         data:
           type: object
-          required: [job_id]
+          required: [job_id, status]
           properties:
             job_id: {type: string, format: uuid}
-            status: {type: string}
-            download_url: {type: string}
+            status: {type: string, enum: [pending, running, completed, partially_completed, failed, unknown]}
+            download_url: {type: string, description: Advisory original path only; browser verifies the child using GET /sync/jobs/:id and uses the existing authorized download action, never this response URL.}
     PromoteResultEnvelope:
       type: object
       properties:

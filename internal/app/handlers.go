@@ -42,8 +42,8 @@ type routerDependencies struct {
 // file-size gate). Pure construction — no worker starts, so no stop
 // functions flow from here.
 func buildRouter(deps routerDependencies) http.Handler {
-	auditHandler := buildAuditLedgerHandler(deps.auditLedger, deps.workers.holdSvc, deps.workers.anchorSvc,
-		deps.svcs.syncJobSvc, deps.svcs.permissionChecker)
+	auditHandler := httpapi.NewAuditLedgerHandlerWithVerification(deps.auditLedger, deps.workers.holdSvc, deps.workers.anchorSvc,
+		deps.svcs.syncJobSvc, deps.svcs.auditVerificationSvc, deps.svcs.permissionChecker)
 	router := httpapi.NewRouter(
 		deps.log,
 		httpapi.RouterConfig{

@@ -38,6 +38,16 @@ import { runConnectionsScenarios } from "../browser-fixtures/connections-scenari
 import { runSourceProjectionScenarios } from "../browser-fixtures/source-projection-scenarios.mjs";
 import { createScopedAccountTaskAPI } from "../browser-fixtures/scoped-account-task-data.mjs";
 import { runScopedAccountTaskScenarios } from "../browser-fixtures/scoped-account-task-journey.mjs";
+import { activityAPIResponse } from "../browser-fixtures/activity-data.mjs";
+import { runActivityScenarios } from "../browser-fixtures/activity-scenarios.mjs";
+import { runDatasetSelectionScenarios } from "../browser-fixtures/dataset-selection-scenarios.mjs";
+import { datasetSelectionAPI } from "../browser-fixtures/dataset-selection-data.mjs";
+import { createAuditExportContinuationAPI } from "../browser-fixtures/audit-export-continuation-data.mjs";
+import { runAuditExportContinuationScenarios } from "../browser-fixtures/audit-export-continuation-scenarios.mjs";
+import { vaultTenantAPIResponse } from "../browser-fixtures/vault-tenant-summary-data.mjs";
+import { runVaultTenantSummaryScenarios } from "../browser-fixtures/vault-tenant-summary-scenarios.mjs";
+import { imNotificationAPIResponse } from "../browser-fixtures/im-notification-summary-data.mjs";
+import { runIMNotificationSummaryScenarios } from "../browser-fixtures/im-notification-summary-scenarios.mjs";
 
 // Isolated component/API fixture, not an OAuth or deployed-source acceptance test.
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -233,6 +243,7 @@ try {
   const continuationAPI = createOperationContinuationAPI();
   const creationAPI = createOperationCreationAPI();
   const scopedTaskAPI = createScopedAccountTaskAPI();
+  const auditExportContinuationAPI = createAuditExportContinuationAPI();
   await context.route("**/*", async (route) => {
     try {
       const request = route.request();
@@ -306,11 +317,90 @@ try {
         });
         return;
       }
+      if (scenario.startsWith("audit-continuation-")) {
+        const response = await auditExportContinuationAPI.response(
+          url,
+          scenario,
+          request,
+        );
+        if (request.method() === "POST")
+          observed.original_command_validated = true;
+        if (response.abort) {
+          await route.abort();
+          return;
+        }
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
       assert.equal(
         request.method(),
         "GET",
         "browser fixture must never issue a command",
       );
+      if (scenario.startsWith("im-notification-")) {
+        const response = await imNotificationAPIResponse(
+          url,
+          scenario,
+          request,
+        );
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("vault-tenant-")) {
+        const response = vaultTenantAPIResponse(url, scenario, request);
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("dataset-selection-")) {
+        const response = datasetSelectionAPI(url, scenario, request);
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("activity-")) {
+        const response = activityAPIResponse(url, scenario);
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
       if (scenario.startsWith("connections-")) {
         const response = connectionsAPI(url, scenario);
         await route.fulfill({
@@ -673,6 +763,56 @@ try {
       scenario = name;
     },
   });
+  const activityScenarios = await runActivityScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    save,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  const datasetSelectionScenarios = await runDatasetSelectionScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    save,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  const auditExportContinuationScenarios =
+    await runAuditExportContinuationScenarios({
+      page,
+      origin,
+      requests,
+      checkpoint,
+      save,
+      facts: auditExportContinuationAPI.facts,
+      setScenario: (name) => {
+        scenario = name;
+      },
+    });
+  const vaultTenantScenarios = await runVaultTenantSummaryScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  const imNotificationScenarios = await runIMNotificationSummaryScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
   assert.deepEqual(pageErrors, []);
   assert(
     requests
@@ -693,7 +833,12 @@ try {
       sourceProjectionScenarios +
       continuationScenarios +
       creationScenarios +
-      scopedTaskScenarios,
+      scopedTaskScenarios +
+      activityScenarios +
+      datasetSelectionScenarios +
+      auditExportContinuationScenarios +
+      vaultTenantScenarios +
+      imNotificationScenarios,
     evidence_layer: "controlled browser fixture",
     live_oidc_and_sources:
       "not_executed: no deployment or source credentials supplied",

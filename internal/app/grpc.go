@@ -17,23 +17,24 @@ import (
 )
 
 type grpcDependencies struct {
-	Files         service.FileService
-	Messages      service.MessageService
-	Comments      service.CommentService
-	Notifications service.NotificationService
-	Blocks        service.BlockService
-	Search        service.SearchService
-	Preferences   service.PreferenceService
-	Admin         service.AdminService
-	Bans          service.BanService
-	Accounts      service.AccountService
-	Aggregation   service.AggregationService
-	Audit         service.AuditLedgerService
-	Operations    service.OperationService
-	Callbacks     service.CallbackService
-	SyncJobs      service.SyncJobService
-	EventIngest   service.EventIngestService
-	EventBindings event.SourceBindings
+	Files             service.FileService
+	Messages          service.MessageService
+	Comments          service.CommentService
+	Notifications     service.NotificationService
+	Blocks            service.BlockService
+	Search            service.SearchService
+	Preferences       service.PreferenceService
+	Admin             service.AdminService
+	Bans              service.BanService
+	Accounts          service.AccountService
+	Aggregation       service.AggregationService
+	Audit             service.AuditLedgerService
+	AuditVerification service.AuditVerificationService
+	Operations        service.OperationService
+	Callbacks         service.CallbackService
+	SyncJobs          service.SyncJobService
+	EventIngest       service.EventIngestService
+	EventBindings     event.SourceBindings
 }
 
 func buildGRPCServer(cfg *config.Config, validator grpcsrv.TokenValidator, log *zap.Logger, metricsReg *metrics.Registry,
@@ -68,7 +69,7 @@ func buildGRPCServer(cfg *config.Config, validator grpcsrv.TokenValidator, log *
 		grpcsrv.NewNotificationServer(deps.Notifications), grpcsrv.NewBlockServer(deps.Blocks), grpcsrv.NewSearchServer(deps.Search),
 		grpcsrv.NewPreferenceServer(deps.Preferences), grpcsrv.NewAdminServer(deps.Admin, deps.Bans),
 		grpcsrv.NewAccountServer(deps.Accounts), grpcsrv.NewAggregationServer(deps.Aggregation),
-		grpcsrv.NewAuditLedgerServer(deps.Audit), grpcsrv.NewOperationServer(deps.Operations),
+		grpcsrv.NewAuditLedgerServerWithVerification(deps.Audit, deps.AuditVerification), grpcsrv.NewOperationServer(deps.Operations),
 		grpcsrv.NewCallbackServer(deps.Callbacks), grpcsrv.NewSyncJobServer(deps.SyncJobs),
 		grpcsrv.NewEventIngestServer(deps.EventIngest, grpcsrv.WithEventSourceBindings(deps.EventBindings)))
 }

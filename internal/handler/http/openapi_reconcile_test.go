@@ -54,6 +54,7 @@ var routeManifest = []route{
 	{method: "POST", path: "/operations/{id}/run"},
 	{method: "POST", path: "/operations/{id}/reconcile"},
 	{method: "GET", path: "/audit/events"},
+	{method: "GET", path: "/audit/verify-page"},
 	{method: "GET", path: "/audit/operations/{id}"},
 	{method: "POST", path: "/audit/replays"},
 	{method: "POST", path: "/audit/replays/projection"},

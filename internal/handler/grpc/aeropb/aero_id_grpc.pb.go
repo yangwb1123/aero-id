@@ -2939,7 +2939,8 @@ var AggregationService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	AuditLedgerService_ListAuditFacts_FullMethodName = "/aero_id.v1.AuditLedgerService/ListAuditFacts"
+	AuditLedgerService_ListAuditFacts_FullMethodName       = "/aero_id.v1.AuditLedgerService/ListAuditFacts"
+	AuditLedgerService_VerifyAuditChainPage_FullMethodName = "/aero_id.v1.AuditLedgerService/VerifyAuditChainPage"
 )
 
 // AuditLedgerServiceClient is the client API for AuditLedgerService service.
@@ -2947,6 +2948,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type AuditLedgerServiceClient interface {
 	ListAuditFacts(ctx context.Context, in *ListAuditFactsRequest, opts ...grpc.CallOption) (*ListAuditFactsResponse, error)
+	VerifyAuditChainPage(ctx context.Context, in *VerifyAuditChainPageRequest, opts ...grpc.CallOption) (*VerifyAuditChainPageResponse, error)
 }
 
 type auditLedgerServiceClient struct {
@@ -2967,11 +2969,22 @@ func (c *auditLedgerServiceClient) ListAuditFacts(ctx context.Context, in *ListA
 	return out, nil
 }
 
+func (c *auditLedgerServiceClient) VerifyAuditChainPage(ctx context.Context, in *VerifyAuditChainPageRequest, opts ...grpc.CallOption) (*VerifyAuditChainPageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VerifyAuditChainPageResponse)
+	err := c.cc.Invoke(ctx, AuditLedgerService_VerifyAuditChainPage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuditLedgerServiceServer is the server API for AuditLedgerService service.
 // All implementations must embed UnimplementedAuditLedgerServiceServer
 // for forward compatibility.
 type AuditLedgerServiceServer interface {
 	ListAuditFacts(context.Context, *ListAuditFactsRequest) (*ListAuditFactsResponse, error)
+	VerifyAuditChainPage(context.Context, *VerifyAuditChainPageRequest) (*VerifyAuditChainPageResponse, error)
 	mustEmbedUnimplementedAuditLedgerServiceServer()
 }
 
@@ -2984,6 +2997,9 @@ type UnimplementedAuditLedgerServiceServer struct{}
 
 func (UnimplementedAuditLedgerServiceServer) ListAuditFacts(context.Context, *ListAuditFactsRequest) (*ListAuditFactsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListAuditFacts not implemented")
+}
+func (UnimplementedAuditLedgerServiceServer) VerifyAuditChainPage(context.Context, *VerifyAuditChainPageRequest) (*VerifyAuditChainPageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VerifyAuditChainPage not implemented")
 }
 func (UnimplementedAuditLedgerServiceServer) mustEmbedUnimplementedAuditLedgerServiceServer() {}
 func (UnimplementedAuditLedgerServiceServer) testEmbeddedByValue()                            {}
@@ -3024,6 +3040,24 @@ func _AuditLedgerService_ListAuditFacts_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuditLedgerService_VerifyAuditChainPage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifyAuditChainPageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuditLedgerServiceServer).VerifyAuditChainPage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuditLedgerService_VerifyAuditChainPage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuditLedgerServiceServer).VerifyAuditChainPage(ctx, req.(*VerifyAuditChainPageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AuditLedgerService_ServiceDesc is the grpc.ServiceDesc for AuditLedgerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3034,6 +3068,10 @@ var AuditLedgerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAuditFacts",
 			Handler:    _AuditLedgerService_ListAuditFacts_Handler,
+		},
+		{
+			MethodName: "VerifyAuditChainPage",
+			Handler:    _AuditLedgerService_VerifyAuditChainPage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -17,6 +17,7 @@ import PageLoading from "./PageLoading.vue";
 import RecordTable from "./RecordTable.vue";
 import TaskExecutionDiagnostic from "./TaskExecutionDiagnostic.vue";
 import JobResultSummary from "./JobResultSummary.vue";
+import AuditExportContinuation from "./AuditExportContinuation.vue";
 import { jobDownloadState } from "./jobExportSummary";
 import { safeJsonPreview } from "./safeJsonPreview";
 import { taskHref } from "../router";
@@ -64,10 +65,20 @@ function persistReconcileKey(key: string | undefined): void {
     // Keep the retry key in memory if session storage is blocked.
   }
 }
-const resource = useAsyncResource((signal) =>
-  props.client.getSyncJob(props.jobId, signal),
-);
-const action = ref<"reconcile" | "download">();
+const parentReads = ref(0);
+const resource = useAsyncResource(async (signal) => {
+  parentReads.value++;
+  try {
+    return await props.client.getSyncJob(props.jobId, signal);
+  } finally {
+    parentReads.value--;
+  }
+});
+const action = ref<"reconcile" | "download" | "continuation">();
+function continuationBusy(value: boolean): void {
+  if (value && !action.value) action.value = "continuation";
+  else if (!value && action.value === "continuation") action.value = undefined;
+}
 const reconcileKey = ref(readReconcileKey());
 const actionError = ref<Error>();
 const confirmDownload = ref(false);
@@ -332,6 +343,14 @@ async function download(): Promise<void> {
       </IrisDialogContent>
     </IrisDialog>
   </template>
+  <AuditExportContinuation
+    :client="client"
+    :parent-i-d="jobId"
+    :parent="resource.data"
+    :readable="!resource.loading && !resource.error && parentReads === 0"
+    :blocked="Boolean(action && action !== 'continuation')"
+    @busy="continuationBusy"
+  />
 </template>
 
 <style scoped>
