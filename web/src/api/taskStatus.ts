@@ -21,6 +21,15 @@ const taskStatuses = {
   ],
 };
 
+export function isCanonicalTaskID(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length === 36 &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) &&
+    value !== "00000000-0000-0000-0000-000000000000"
+  );
+}
+
 export function isTaskStatus(
   value: unknown,
   field: "job_id" | "operation_id",

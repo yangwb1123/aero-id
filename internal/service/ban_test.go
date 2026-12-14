@@ -77,6 +77,26 @@ func TestBanAuditFailureFailsClosed(t *testing.T) {
 	}
 }
 
+func TestBanDisconnectsLocalStreamsAfterCommit(t *testing.T) {
+	repo := &banRepoStub{auditErr: stderrors.New("ledger down")}
+	var disconnected []string
+	svc := service.NewBanService(repo, adminPermitter{}, service.WithBanAuditLogger(&mocks.Auditor{}),
+		service.WithBanDisconnect(func(uid string) {
+			if repo.banCalls != 1 || len(repo.banFacts) != 1 {
+				t.Error("disconnect ran before the durable ban and audit")
+			}
+			disconnected = append(disconnected, uid)
+		}))
+	ctx := service.WithActor(t.Context(), "admin-1")
+	if err := svc.Ban(ctx, "u-2", "spam", 0); err == nil || len(disconnected) != 0 {
+		t.Fatalf("failed ban signaled a stream disconnect: %v, %v", err, disconnected)
+	}
+	repo.auditErr = nil
+	if err := svc.Ban(ctx, "u-2", "spam", 0); err != nil || len(disconnected) != 1 || disconnected[0] != "u-2" {
+		t.Fatalf("committed ban disconnect = %v, %v", err, disconnected)
+	}
+}
+
 // TestUnbanAuditFailureFailsClosed (B2-1): same fail-closed contract for unban.
 func TestUnbanAuditFailureFailsClosed(t *testing.T) {
 	repo := &banRepoStub{auditErr: stderrors.New("ledger down")}

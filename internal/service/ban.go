@@ -24,9 +24,10 @@ type BanService interface {
 }
 
 type banService struct {
-	bans  repository.BanRepository
-	admin AdminService
-	audit AuditLogger // nil => audit is inactive
+	bans       repository.BanRepository
+	admin      AdminService
+	audit      AuditLogger // nil => audit is inactive
+	disconnect func(string)
 }
 
 // BanOption configures optional banService behaviour.
@@ -35,6 +36,11 @@ type BanOption func(*banService)
 // WithBanAuditLogger wires an AuditLogger into the ban service.
 func WithBanAuditLogger(a AuditLogger) BanOption {
 	return func(s *banService) { s.audit = a }
+}
+
+// WithBanDisconnect closes this process's streams after a ban has committed.
+func WithBanDisconnect(disconnect func(string)) BanOption {
+	return func(s *banService) { s.disconnect = disconnect }
 }
 
 // NewBanService builds a BanService.
@@ -46,7 +52,6 @@ func NewBanService(bans repository.BanRepository, admin AdminService, opts ...Ba
 	return s
 }
 
-//nolint:cyclop // legacy ban endpoint combines self-ban, permission, and duration policy; fail-closed audit adds one branch.
 func (s *banService) Ban(ctx context.Context, uid string, reason string, duration time.Duration) error {
 	actor, err := mustActor(ctx)
 	if err != nil {
@@ -76,20 +81,30 @@ func (s *banService) Ban(ctx context.Context, uid string, reason string, duratio
 		t := time.Now().UTC().Add(duration)
 		expiresAt = &t
 	}
+	if err := s.persistBan(ctx, uid, actor, reason, expiresAt); err != nil {
+		return err
+	}
+	if s.disconnect != nil {
+		s.disconnect(uid)
+	}
+	return nil
+}
 
+func (s *banService) persistBan(ctx context.Context, uid, actor, reason string, expiresAt *time.Time) error {
 	if s.audit != nil {
 		repo, ok := s.bans.(repository.BanAuditRepository)
 		if !ok {
 			return apperr.Internal("ban.audit_unavailable", "ban audit persistence is unavailable")
 		}
-		if err := repo.BanWithAudit(ctx, uid, actor, reason, expiresAt,
-			buildLegacyAuditFact(ctx, actor, domain.AuditUserBan, "user", uid, uid,
-				map[string]any{"reason": reason, "expiresAt": expiresAt}, domain.ID{})); err != nil {
-			return apperr.Internal("ban.failed", "failed to ban user").Wrap(err)
-		}
-		return nil
+		fact := buildLegacyAuditFact(ctx, actor, domain.AuditUserBan, "user", uid, uid,
+			map[string]any{"reason": reason, "expiresAt": expiresAt}, domain.ID{})
+		return banPersistenceError(repo.BanWithAudit(ctx, uid, actor, reason, expiresAt, fact))
 	}
-	if err := s.bans.Ban(ctx, uid, actor, reason, expiresAt); err != nil {
+	return banPersistenceError(s.bans.Ban(ctx, uid, actor, reason, expiresAt))
+}
+
+func banPersistenceError(err error) error {
+	if err != nil {
 		return apperr.Internal("ban.failed", "failed to ban user").Wrap(err)
 	}
 	return nil

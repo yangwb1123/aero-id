@@ -97,7 +97,7 @@ func (s *syncJobService) executeSyncForSources(ctx context.Context, job *domain.
 				return
 			}
 			remoteCtx, remoteCancel := syncRemoteContext(ctx)
-			summary, callErr := client.Summary(remoteCtx, request)
+			summary, callErr := client.Summary(connector.WithBackgroundSummary(remoteCtx), request)
 			remoteCancel()
 			if callErr != nil {
 				mu.Lock()
@@ -116,7 +116,7 @@ func (s *syncJobService) executeSyncForSources(ctx context.Context, job *domain.
 				return
 			}
 			persistCtx, persistCancel := syncPersistenceContext(ctx)
-			persistErr := s.persistSyncSummary(persistCtx, job, account, source, requested, summary)
+			outcome, persistErr := s.persistSyncSummary(persistCtx, job, account, source, requested, summary)
 			persistCancel()
 			if persistErr != nil {
 				status, code, isUnknown := summaryPersistenceStatus(persistErr)
@@ -135,20 +135,14 @@ func (s *syncJobService) executeSyncForSources(ctx context.Context, job *domain.
 				mu.Unlock()
 				return
 			}
-			statusName, partial := syncSummaryStatus(summary)
-			status := map[string]any{"status": statusName, "count": len(summary.Snapshots), "complete": summaryIsComplete(summary)}
-			if partial {
-				status["error_code"] = "source.summary_incomplete"
-			}
-			if len(summary.SkippedDatasets) > 0 {
-				status["skipped_datasets"] = summary.SkippedDatasets
-			}
+			status, partial := syncSummarySourceResult(summary, outcome)
 			if job.JobType == domain.SyncJobReconcile {
-				drift := snapshotDrift(before, summary.Snapshots)
+				drift := snapshotDrift(before, summary, source, requested)
 				status["drift_count"] = drift
-				if summaryIsComplete(summary) {
-					status["repaired_count"] = drift
-				} else {
+				if drift > 0 && s.metrics != nil {
+					s.metrics.ObserveReconcileDrift(string(source))
+				}
+				if outcome == domain.SummaryStaleIgnored || outcome == domain.SummaryIncomplete {
 					status["repaired_count"] = 0
 				}
 			}

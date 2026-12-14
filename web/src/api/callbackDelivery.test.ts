@@ -8,6 +8,7 @@ import {
   callbackOtherSubscriptionID,
 } from "../components/callbackTestFixtures";
 import {
+  parseCallbackDeadLetterPage,
   parseCallbackDelivery,
   parseCallbackDeliveryPage,
 } from "./callbackDelivery";
@@ -18,6 +19,62 @@ function json(data: unknown) {
   });
 }
 describe("metadata-only callback delivery API", () => {
+  it("reads only owned dead-letter pages over the fixed GET path", async () => {
+    const first = callbackTestDelivery();
+    const otherSubscription = {
+      ...first,
+      id: "01800000-0000-7000-8000-000000000008",
+      subscription_id: callbackOtherSubscriptionID,
+    };
+    const fetcher = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        expect(init?.method).toBe("GET");
+        expect(url.pathname).toBe("/v1/admin/callback-deliveries/dead-letters");
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          cursor: first.id,
+          limit: "50",
+        });
+        return json({ deliveries: [otherSubscription], next_cursor: "" });
+      },
+    );
+    const client = new CallbackClient(
+      new AeroIdTransport(
+        "https://id.example/v1",
+        () => "fixture-token",
+        fetcher as typeof fetch,
+      ),
+    );
+    const page = await client.listDeadLetters(first.tenant_id, {
+      cursor: first.id,
+    });
+    expect(page.items).toEqual([otherSubscription]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(
+      parseCallbackDeadLetterPage(
+        { deliveries: [first, otherSubscription], next_cursor: "" },
+        first.tenant_id,
+        50,
+      ).items,
+    ).toHaveLength(2);
+  });
+
+  it("rejects the whole dead-letter page on inconsistent status, tenant or pagination", () => {
+    const first = callbackTestDelivery();
+    for (const data of [
+      { deliveries: [{ ...first, status: "delivering" }], next_cursor: "" },
+      {
+        deliveries: [{ ...first, tenant_id: "another-tenant" }],
+        next_cursor: "",
+      },
+      { deliveries: [first], next_cursor: first.id },
+      { deliveries: Array(51).fill(first), next_cursor: "" },
+    ])
+      expect(() =>
+        parseCallbackDeadLetterPage(data, first.tenant_id, 50),
+      ).toThrow("不会推断");
+  });
+
   it("requires a positive exact local CAS revision, never defaults missing legacy proof", () => {
     for (const revision of [
       undefined,

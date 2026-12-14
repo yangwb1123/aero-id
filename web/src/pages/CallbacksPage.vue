@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, toRaw, watch } from "vue";
 import {
   IrisAlert,
   IrisButton,
@@ -9,12 +9,18 @@ import {
   IrisTextarea,
 } from "@iris-ui-kit/vue";
 import type { CallbackCreateInput } from "../api/callback";
-import { callbackReadID, type CallbackDelivery } from "../api/callbackDelivery";
+import {
+  callbackReadID,
+  isCanonicalCallbackID,
+  type CallbackDelivery,
+} from "../api/callbackDelivery";
 import type { AeroIdClient } from "../api/aeroId";
 import CallbackCommandDialog from "../components/CallbackCommandDialog.vue";
+import CallbackDeadLetters from "../components/CallbackDeadLetters.vue";
 import CallbackDeliveries from "../components/CallbackDeliveries.vue";
 import CallbackReplayPreview from "../components/CallbackReplayPreview.vue";
 import CallbackSecretDialog from "../components/CallbackSecretDialog.vue";
+import CallbackSubscriptionDeliveryControl from "../components/CallbackSubscriptionDeliveryControl.vue";
 import type {
   CallbackCommand,
   CallbackSecret,
@@ -42,6 +48,7 @@ import {
 } from "../hooks/capabilityContext";
 import type { JsonRecord } from "../types";
 import { callbackRegistrationMatches } from "../components/callbackRegistrationReceipt";
+import { browserCommandContext } from "../components/commandEligibility";
 
 const { client } = defineProps<{ client: AeroIdClient }>();
 const scope = useAccountScope();
@@ -53,6 +60,7 @@ const eligible = computed(() =>
 const readEligible = computed(() =>
   callbackReadAvailable(capabilities?.(), scope?.()),
 );
+let ownedRows = new WeakSet<JsonRecord>();
 const resource = useAsyncResource((signal) =>
   loadSubscriptions(undefined, signal),
 );
@@ -60,10 +68,13 @@ async function loadSubscriptions(cursor?: string, signal?: AbortSignal) {
   if (!readEligible.value)
     throw new Error("当前 Callback 读取能力尚未确认；不会读取新订阅页。");
   const originalScope = scope?.();
+  const originalRows = ownedRows;
   try {
     const page = await client.callbacks.list(cursor, signal);
     if (!currentScope(originalScope))
       throw new Error("订阅读取身份已变化；不会采用迟到回应。");
+    if (originalRows === ownedRows && !signal?.aborted)
+      page.items.forEach((record) => ownedRows.add(toRaw(record)));
     return page;
   } catch (reason) {
     refreshAfterAuthorizationError(reason, refreshCapabilities);
@@ -77,6 +88,8 @@ const createError = ref<Error>();
 const createIntent = ref<{ signature: string; idempotencyKey: string }>();
 const secret = ref<CallbackSecret>();
 const selectedSubscription = ref<string>();
+const controlledSubscription = ref<string>();
+const showDeadLetters = ref(false);
 const deliveryRevision = ref(0);
 const command = ref<CallbackCommand>();
 const commandRunning = ref(false);
@@ -84,6 +97,28 @@ const commandError = ref<Error>();
 const message = ref<string>();
 const replayPreview = ref<InstanceType<typeof CallbackReplayPreview>>();
 const replayBlocked = ref(false);
+const callbackBusy = computed(
+  () =>
+    commandRunning.value ||
+    creating.value ||
+    Boolean(command.value) ||
+    replayBlocked.value,
+);
+watch(
+  [() => scope?.(), readEligible],
+  () => {
+    showDeadLetters.value = false;
+  },
+  { flush: "sync" },
+);
+watch(
+  [() => scope?.(), () => client],
+  () => {
+    ownedRows = new WeakSet();
+    controlledSubscription.value = undefined;
+  },
+  { flush: "sync" },
+);
 let active = true;
 onBeforeUnmount(() => {
   active = false;
@@ -102,16 +137,22 @@ function callbackID(record: JsonRecord): string | undefined {
   }
 }
 function startReplay(delivery: CallbackDelivery): void {
+  if (delivery.subscription_id === selectedSubscription.value)
+    prepareReplay(delivery);
+}
+function startDeadLetterReplay(delivery: CallbackDelivery): void {
+  if (showDeadLetters.value && readEligible.value) prepareReplay(delivery);
+}
+function prepareReplay(delivery: CallbackDelivery): void {
   if (
-    commandRunning.value ||
-    creating.value ||
-    Boolean(command.value) ||
-    replayBlocked.value ||
-    !callbackReplayAvailable(delivery, capabilities?.(), scope?.()) ||
-    delivery.subscription_id !== selectedSubscription.value
+    !callbackBusy.value &&
+    callbackReplayAvailable(delivery, capabilities?.(), scope?.())
   )
-    return;
-  void replayPreview.value?.start(delivery);
+    void replayPreview.value?.start(delivery);
+}
+function toggleDeadLetters(): void {
+  if (readEligible.value && !callbackBusy.value)
+    showDeadLetters.value = !showDeadLetters.value;
 }
 function createKey(input: CallbackCreateInput): string {
   if (
@@ -127,6 +168,7 @@ function createKey(input: CallbackCreateInput): string {
 async function create(): Promise<void> {
   if (creating.value || !eligible.value) return;
   const originalScope = scope?.();
+  const originalRows = ownedRows;
   let input: CallbackCreateInput;
   let key: string;
   try {
@@ -163,6 +205,7 @@ async function create(): Promise<void> {
     createIntent.value = undefined;
     endpoint.value = "";
     eventTypeText.value = "";
+    if (originalRows === ownedRows) ownedRows.add(toRaw(result.subscription));
     resource.replace({
       items: [result.subscription, ...(resource.data?.items ?? [])],
       nextCursor: resource.data?.nextCursor,
@@ -200,6 +243,8 @@ async function runCommand(): Promise<void> {
     message.value = "订阅已删除，并已写入审计事实；不能撤回已发送的投递。";
     if (selectedSubscription.value === current.id)
       selectedSubscription.value = undefined;
+    if (controlledSubscription.value === current.id)
+      controlledSubscription.value = undefined;
     resource.replace({
       items: (resource.data?.items ?? []).filter(
         (item) => callbackID(item) !== current.id,
@@ -219,12 +264,44 @@ async function runCommand(): Promise<void> {
   }
 }
 function selectSubscription(record: JsonRecord): void {
-  if (readEligible.value && !commandRunning.value && !command.value)
-    selectedSubscription.value = callbackID(record);
+  if (!readEligible.value || commandRunning.value || command.value) return;
+  const id = callbackID(record);
+  selectedSubscription.value = id;
+  controlledSubscription.value =
+    isCanonicalCallbackID(record.id) &&
+    record.id === id &&
+    (record.subscription_id === undefined || record.subscription_id === id) &&
+    ownedRows.has(toRaw(record)) &&
+    record.tenant_id === browserCommandContext(scope?.())?.tenantID &&
+    typeof record.owner_uid === "string" &&
+    record.owner_uid.trim().length > 0
+      ? id
+      : undefined;
 }
 </script>
 
 <template>
+  <PageHeader
+    title="Callback 治理"
+    description="注册端点、检查投递结果和处理失败投递。"
+  />
+  <IrisButton
+    type="button"
+    variant="outline"
+    :aria-expanded="showDeadLetters"
+    :disabled="!readEligible || callbackBusy"
+    @click="toggleDeadLetters"
+    >{{
+      showDeadLetters ? "关闭跨订阅失败投递" : "查看跨订阅失败投递"
+    }}</IrisButton
+  >
+  <CallbackDeadLetters
+    v-if="showDeadLetters && readEligible"
+    :client="client"
+    :busy="callbackBusy"
+    :detail-revision="deliveryRevision"
+    @replay="startDeadLetterReplay"
+  />
   <PageLoading v-if="resource.loading" />
   <PageError
     v-else-if="resource.error"
@@ -232,10 +309,6 @@ function selectSubscription(record: JsonRecord): void {
     :retry="readEligible ? resource.reload : undefined"
   />
   <section v-else-if="resource.data">
-    <PageHeader
-      title="Callback 治理"
-      description="端点注册由服务端执行 HTTPS challenge、DNS/私网策略和受控 egress；Secret 仅显示一次。选择订阅后可读取脱敏投递列表与详情。"
-    />
     <IrisAlert v-if="message" tone="success">{{ message }}</IrisAlert>
     <IrisAlert v-if="!eligible" tone="warning"
       >当前 Callback
@@ -321,12 +394,19 @@ function selectSubscription(record: JsonRecord): void {
         </template>
       </PagedRecordTable>
     </IrisCard>
+    <CallbackSubscriptionDeliveryControl
+      v-if="controlledSubscription"
+      :key="controlledSubscription"
+      :client="client"
+      :subscription-id="controlledSubscription"
+      :busy="callbackBusy"
+    />
     <CallbackDeliveries
       v-if="selectedSubscription"
       :key="`${selectedSubscription}:${deliveryRevision}`"
       :client="client"
       :subscription-i-d="selectedSubscription"
-      :busy="commandRunning || creating || Boolean(command) || replayBlocked"
+      :busy="callbackBusy"
       @replay="startReplay"
     />
     <CallbackSecretDialog :secret="secret" @discard="secret = undefined" />

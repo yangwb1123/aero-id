@@ -11,6 +11,13 @@ import (
 	"github.com/aero/aero-id/internal/domain"
 )
 
+const syncJobCurrentRegionPredicate = `EXISTS (
+	SELECT 1 FROM accounts target
+	JOIN region_directory directory ON directory.account_id = target.id AND directory.tenant_id = target.tenant_id
+	JOIN region_epochs epoch ON epoch.region = directory.home_region
+	WHERE target.id = sync_jobs.account_id AND target.tenant_id = sync_jobs.tenant_id AND target.home_region = ?
+	AND directory.home_region = target.home_region AND directory.fenced_epoch = epoch.epoch)`
+
 func (r *syncJobRepo) ClaimNextForRegion(ctx context.Context, worker string, lease time.Duration, region string) (*domain.SyncJob, error) {
 	return r.claimNextForRegion(ctx, worker, lease, region)
 }
@@ -19,7 +26,7 @@ func (r *syncJobRepo) claimNextForRegion(ctx context.Context, worker string, lea
 	unknown := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row syncJobRow
-		query := pendingSyncExecutionQuery(tx, region).
+		query := regionalSyncClaimQuery(tx, region, "status = ? AND (lease_until IS NULL OR lease_until < clock_timestamp())", string(domain.SyncJobPending)).
 			Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate, Options: clause.LockingOptionsSkipLocked}).
 			Order("created_at ASC, id ASC").First(&row)
 		if errors.Is(query.Error, gorm.ErrRecordNotFound) {
@@ -46,7 +53,7 @@ func (r *syncJobRepo) ClaimUnknownNextForRegion(ctx context.Context, worker stri
 	var result *domain.SyncJob
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row syncJobRow
-		query := regionalSyncJobQuery(tx, region, "(status = ? AND (lease_until IS NULL OR lease_until < clock_timestamp())) OR "+
+		query := regionalSyncClaimQuery(tx, region, "(status = ? AND (lease_until IS NULL OR lease_until < clock_timestamp())) OR "+
 			"(status = ? AND lease_kind = ? AND lease_until < clock_timestamp()) OR "+
 			"(status = ? AND job_type = ? AND error_code = ? AND (lease_until IS NULL OR lease_until < clock_timestamp()))",
 			string(domain.SyncJobUnknown), string(domain.SyncJobRunning), "reconcile",
@@ -61,11 +68,10 @@ func (r *syncJobRepo) ClaimUnknownNextForRegion(ctx context.Context, worker stri
 	return result, err
 }
 
-func regionalSyncJobQuery(tx *gorm.DB, region, condition string, args ...any) *gorm.DB {
+func regionalSyncClaimQuery(tx *gorm.DB, region, condition string, args ...any) *gorm.DB {
 	query := tx.Where(condition, args...)
 	if region != "" {
-		query = query.Where("EXISTS (SELECT 1 FROM accounts WHERE accounts.id = sync_jobs.account_id AND "+
-			"accounts.tenant_id = sync_jobs.tenant_id AND accounts.home_region = ?)", region)
+		query = query.Where(syncJobCurrentRegionPredicate, region)
 	}
 	return query
 }

@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"time"
@@ -102,12 +100,18 @@ func (s *syncJobService) writeAuditExportArtifact(ctx context.Context, job *doma
 		return s.finishJobAndLoad(ctx, job, domain.SyncJobPartiallyComplete, "audit_export.too_large",
 			"audit export exceeds the configured limit", auditExportContinuationResult(manifest))
 	}
-	encrypted, err := encryptExport(data, s.exportKey)
+	return s.storeAuditExportArtifact(ctx, job, manifest, data)
+}
+
+func (s *syncJobService) storeAuditExportArtifact(ctx context.Context, job *domain.SyncJob,
+	manifest map[string]any, data []byte) (*domain.SyncJob, error) {
+	artifact, closeBody, err := s.auditExportWrite(ctx, manifest, data)
 	if err != nil {
 		cause := apperr.Internal("audit_export.encrypt_failed", "failed to encrypt audit export artifact").Wrap(err)
 		return nil, s.finishJobFailure(ctx, job, domain.SyncJobFailed, "audit_export.encrypt_failed", "failed to encrypt audit export artifact", nil, cause)
 	}
-	key, _, err := s.putSyncArtifact(ctx, job, "audit_export", encrypted, artifactManifest, "audit-export-"+job.ID.String()+".bin")
+	defer closeBody()
+	key, _, err := s.putSyncArtifact(ctx, job, "audit_export", artifact, "audit-export-"+job.ID.String()+".bin")
 	if key != "" {
 		manifest["_storage_key"] = key
 	}
@@ -217,19 +221,4 @@ func auditExportEvent(fact *domain.AuditFact) map[string]any {
 		// through an internal importer. Re-apply the allow-list at export time.
 		"payload": redactAuditPayload(fact.Payload),
 	}
-}
-
-// auditExportDigest hashes the deterministic manifest fields so a downloaded
-// artifact can be verified against the recorded digest (P4-08 hash 验证).
-func auditExportDigest(manifest map[string]any) string {
-	hasher := sha256.New()
-	header, _ := json.Marshal(map[string]any{
-		"schema_version": manifest["schema_version"], "type": manifest["type"],
-		"job_id": manifest["job_id"], "tenant_id": manifest["tenant_id"], "account_id": manifest["account_id"],
-		"generated_at": manifest["generated_at"], "event_count": manifest["event_count"],
-	})
-	_, _ = hasher.Write(header)
-	events, _ := json.Marshal(manifest["events"])
-	_, _ = hasher.Write(events)
-	return hex.EncodeToString(hasher.Sum(nil))
 }

@@ -62,6 +62,9 @@ export function callbackReadID(value: string): string {
   if (!validID(value)) throw invalidDelivery();
   return value.toLowerCase();
 }
+export function isCanonicalCallbackID(value: unknown): value is string {
+  return validID(value) && value.length === 36 && value === value.toLowerCase();
+}
 function validDate(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -86,7 +89,7 @@ function invalidDelivery(): AeroIdError {
 function validDeliveryIdentity(value: JsonRecord): boolean {
   return (
     [value.id, value.subscription_id, value.event_id].every(
-      (id) => validID(id) && id === id.toLowerCase(),
+      isCanonicalCallbackID,
     ) &&
     typeof value.tenant_id === "string" &&
     value.tenant_id.trim().length > 0 &&
@@ -125,12 +128,16 @@ export function parseCallbackDelivery(
   subscriptionID: string,
   deliveryID?: string,
 ): CallbackDelivery {
-  if (!record(value) || !validDeliveryFields(value)) throw invalidDelivery();
+  const delivery = decodeDelivery(value);
   if (
-    value.subscription_id !== callbackReadID(subscriptionID) ||
-    (deliveryID && value.id !== callbackReadID(deliveryID))
+    delivery.subscription_id !== callbackReadID(subscriptionID) ||
+    (deliveryID && delivery.id !== callbackReadID(deliveryID))
   )
     throw invalidDelivery();
+  return delivery;
+}
+function decodeDelivery(value: unknown): CallbackDelivery {
+  if (!record(value) || !validDeliveryFields(value)) throw invalidDelivery();
   return value as CallbackDelivery;
 }
 export function parseCallbackDeliveryPage(
@@ -139,15 +146,50 @@ export function parseCallbackDeliveryPage(
   status?: CallbackDeliveryStatusFilter,
   cursor?: string,
 ): PageData<CallbackDelivery> {
+  return decodeDeliveryPage(
+    data,
+    100,
+    cursor,
+    (item) => parseCallbackDelivery(item, subscriptionID),
+    status,
+  );
+}
+
+export function parseCallbackDeadLetterPage(
+  data: JsonRecord,
+  tenantID: string,
+  limit: number,
+  cursor?: string,
+): PageData<CallbackDelivery> {
+  const page = decodeDeliveryPage(
+    data,
+    limit,
+    cursor,
+    (value) => {
+      const item = decodeDelivery(value);
+      if (item.tenant_id !== tenantID) throw invalidDelivery();
+      return item;
+    },
+    "dead_letter",
+  );
+  if (page.nextCursor && page.items.length !== limit) throw invalidDelivery();
+  return page;
+}
+
+function decodeDeliveryPage(
+  data: JsonRecord,
+  limit: number,
+  cursor: string | undefined,
+  decode: (item: unknown) => CallbackDelivery,
+  status?: CallbackDeliveryStatusFilter,
+): PageData<CallbackDelivery> {
   if (
     !Array.isArray(data.deliveries) ||
-    data.deliveries.length > 100 ||
+    data.deliveries.length > limit ||
     typeof data.next_cursor !== "string"
   )
     throw invalidDelivery();
-  const items = data.deliveries.map((item) =>
-    parseCallbackDelivery(item, subscriptionID),
-  );
+  const items = data.deliveries.map(decode);
   let previous = cursor ? callbackReadID(cursor) : undefined;
   for (const item of items) {
     if (

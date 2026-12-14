@@ -4,6 +4,7 @@ import (
 	"context"
 	cryptorand "crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -18,10 +19,19 @@ import (
 type sourceWorkload string
 
 const (
-	workloadQuery   sourceWorkload = "query"
-	workloadCommand sourceWorkload = "command"
-	workloadHealth  sourceWorkload = "health"
+	workloadQuery           sourceWorkload = "query"
+	workloadBackgroundQuery sourceWorkload = "background_query"
+	workloadCommand         sourceWorkload = "command"
+	workloadHealth          sourceWorkload = "health"
 )
+
+type backgroundSummaryContextKey struct{}
+
+// WithBackgroundSummary marks an internal task's summary request. The marker
+// is used only for admission and is never sent to the source.
+func WithBackgroundSummary(ctx context.Context) context.Context {
+	return context.WithValue(ctx, backgroundSummaryContextKey{}, true)
+}
 
 type sourceWorkloadPolicy struct {
 	bulkhead       *bulkhead.Bulkhead
@@ -35,9 +45,10 @@ func newSourceWorkloadPolicy(limit int) *sourceWorkloadPolicy {
 }
 
 type sourceWorkloadLimits struct {
-	query   int
-	command int
-	health  int
+	query           int
+	backgroundQuery int
+	command         int
+	health          int
 }
 
 func workloadLimits(cfg HTTPConfig) sourceWorkloadLimits {
@@ -45,7 +56,7 @@ func workloadLimits(cfg HTTPConfig) sourceWorkloadLimits {
 	// Preserve most of the legacy pool for interactive summaries while
 	// reserving non-zero command and probe capacity. Explicit class limits are
 	// deployment overrides and may intentionally choose a different split.
-	query := maxWorkloadLimit(1, total*3/4)
+	query := defaultQueryLimit(total)
 	command := maxWorkloadLimit(1, total/8)
 	health := maxWorkloadLimit(1, total-query-command)
 	if cfg.QueryMaxConcurrency > 0 {
@@ -57,7 +68,34 @@ func workloadLimits(cfg HTTPConfig) sourceWorkloadLimits {
 	if cfg.HealthMaxConcurrency > 0 {
 		health = cfg.HealthMaxConcurrency
 	}
-	return sourceWorkloadLimits{query: query, command: command, health: health}
+	return sourceWorkloadLimits{query: query - cfg.BackgroundQueryMaxConcurrency,
+		backgroundQuery: cfg.BackgroundQueryMaxConcurrency, command: command, health: health}
+}
+
+func defaultQueryLimit(total int) int {
+	return maxWorkloadLimit(1, total*3/4)
+}
+
+// ValidateBackgroundQueryConcurrency checks the optional partition against
+// the query capacity selected by workloadLimits.
+func ValidateBackgroundQueryConcurrency(maxConcurrency, queryMaxConcurrency, background int) error {
+	if background == 0 {
+		return nil
+	}
+	if background < 0 {
+		return errors.New("background_query_max_concurrency must not be negative")
+	}
+	if maxConcurrency > maxSourceConcurrency || queryMaxConcurrency > maxSourceConcurrency {
+		return fmt.Errorf("background_query_max_concurrency requires max_concurrency and query_max_concurrency at most %d", maxSourceConcurrency)
+	}
+	query := queryMaxConcurrency
+	if query <= 0 {
+		query = defaultQueryLimit(clampedSummaryConcurrency(maxConcurrency))
+	}
+	if background >= query {
+		return fmt.Errorf("background_query_max_concurrency must leave at least one interactive slot in the query limit of %d", query)
+	}
+	return nil
 }
 
 func maxWorkloadLimit(minimum, value int) int {
@@ -69,6 +107,8 @@ func maxWorkloadLimit(minimum, value int) int {
 
 func (c *JSONSummaryConnector) policy(workload sourceWorkload) *sourceWorkloadPolicy {
 	switch workload {
+	case workloadBackgroundQuery:
+		return c.backgroundQueryPolicy
 	case workloadCommand:
 		return c.commandPolicy
 	case workloadHealth:
@@ -76,6 +116,13 @@ func (c *JSONSummaryConnector) policy(workload sourceWorkload) *sourceWorkloadPo
 	default:
 		return c.queryPolicy
 	}
+}
+
+func (c *JSONSummaryConnector) summaryWorkload(ctx context.Context) sourceWorkload {
+	if c.backgroundQueryPolicy != nil && ctx.Value(backgroundSummaryContextKey{}) == true {
+		return workloadBackgroundQuery
+	}
+	return workloadQuery
 }
 
 func (c *JSONSummaryConnector) observeCircuit(workload sourceWorkload, state string) {

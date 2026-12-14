@@ -14,6 +14,9 @@ import (
 )
 
 func (s *syncJobService) Reconcile(ctx context.Context, id domain.ID, worker string) (*domain.SyncJob, error) {
+	if err := s.ensureSyncCommandsAccepting(); err != nil {
+		return nil, err
+	}
 	job, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -29,7 +32,7 @@ func (s *syncJobService) Reconcile(ctx context.Context, id domain.ID, worker str
 			return s.failInvalidPersistedScope(ctx, id, worker, job, scopeErr)
 		}
 	}
-	if err := requireHomeRegion(ctx, s.accountRepo, job.AccountID, s.region); err != nil {
+	if err := s.checkSyncInlineClaim(ctx, job.AccountID); err != nil {
 		return nil, err
 	}
 	claimed, err := s.repo.ClaimUnknown(ctx, id, workerOrDefault(worker), syncLeaseDuration)
@@ -44,6 +47,9 @@ func (s *syncJobService) Reconcile(ctx context.Context, id domain.ID, worker str
 
 func (s *syncJobService) failInvalidPersistedScope(ctx context.Context, id domain.ID, worker string,
 	job *domain.SyncJob, scopeErr error) (*domain.SyncJob, error) {
+	if err := s.ensureSyncCommandsAccepting(); err != nil {
+		return nil, err
+	}
 	claimCtx, claimCancel := syncPersistenceContext(ctx)
 	claimed, claimErr := s.repo.ClaimUnknown(claimCtx, id, workerOrDefault(worker), syncLeaseDuration)
 	claimCancel()

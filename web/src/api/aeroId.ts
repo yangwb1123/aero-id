@@ -9,6 +9,11 @@ import type {
 } from "../types";
 import { accountReferencePage } from "./accountReferences";
 import { activityPage, type ActivityPageData } from "./activityPage";
+import {
+  readAuditVerificationPage,
+  type AuditVerificationInput,
+  type AuditVerificationPage,
+} from "./auditVerification";
 import { CallbackClient } from "./callback";
 import { CommandIntentClient } from "./commandIntent";
 import { parseCapabilities } from "./capabilities";
@@ -16,6 +21,17 @@ import { ComplianceClient } from "./compliance";
 import { MigrationClient } from "./migration";
 import { RegionClient } from "./region";
 import { ReplayClient } from "./replay";
+import {
+  readSyncProjectionVisibility,
+  type SyncProjectionVisibility,
+} from "./syncProjectionVisibility";
+import {
+  readTaskExceptions,
+  type TaskException,
+  type TaskExceptionClass,
+  type TaskExceptionKind,
+  type TaskExceptionWindow,
+} from "./taskExceptions";
 import { isTaskStatus } from "./taskStatus";
 import {
   AeroIdError,
@@ -411,6 +427,23 @@ export class AeroIdClient {
     );
   }
 
+  listTaskExceptions(
+    kind: TaskExceptionKind,
+    window: TaskExceptionWindow,
+    cursor?: string,
+    signal?: AbortSignal,
+    exceptionClass?: TaskExceptionClass,
+  ): Promise<PageData<TaskException>> {
+    return readTaskExceptions(
+      this.transport,
+      kind,
+      window,
+      cursor,
+      signal,
+      exceptionClass,
+    );
+  }
+
   async getSyncJob(id: string, signal?: AbortSignal): Promise<JsonRecord> {
     return taskDetailOf(
       await this.request("GET", `/sync/jobs/${encodeURIComponent(id)}`, {
@@ -419,6 +452,13 @@ export class AeroIdClient {
       "job_id",
       id,
     );
+  }
+
+  getSyncProjectionVisibility(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<SyncProjectionVisibility> {
+    return readSyncProjectionVisibility(this.transport, id, signal);
   }
 
   async reconcileSyncJob(
@@ -438,7 +478,13 @@ export class AeroIdClient {
   async downloadExport(id: string, oneTime = true): Promise<Blob> {
     return this.transport.download(
       `/sync/jobs/${encodeURIComponent(id)}/export/download`,
-      { query: { one_time: String(oneTime) }, timeoutMs: 60_000 },
+      {
+        query: {
+          one_time: String(oneTime),
+          max_bytes: String(maxExportResponseBytes),
+        },
+        timeoutMs: 60_000,
+      },
       maxExportResponseBytes,
     );
   }
@@ -599,6 +645,13 @@ export class AeroIdClient {
         query: { source, partition },
       }),
     );
+  }
+
+  verifyAuditChainPage(
+    input: AuditVerificationInput,
+    signal?: AbortSignal,
+  ): Promise<AuditVerificationPage> {
+    return readAuditVerificationPage(this.transport, input, signal);
   }
 
   async listAdminAudit(

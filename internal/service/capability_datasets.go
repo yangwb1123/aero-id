@@ -39,7 +39,7 @@ func (s *capabilityService) datasetCapabilities(ctx context.Context, account *do
 			Registered: true, Enabled: s.config.Sources[descriptor.Source].SummaryEnabled,
 			Authorization: domain.AccessAllowed, ResourceAuthorization: domain.AccessUnknown, Status: "unknown"}
 		if !unavailable {
-			populateDatasetFreshness(&item, byDataset[item.Name], now)
+			s.populateDatasetFreshness(&item, byDataset[item.Name], now)
 		}
 		item.ReasonCode = datasetCapabilityReason(account, item, unavailable)
 		result = append(result, item)
@@ -61,7 +61,7 @@ func scopedSnapshotMetadata(accountID domain.ID, snapshots []*domain.AccountSnap
 	return result
 }
 
-func populateDatasetFreshness(item *domain.DatasetCapability, snapshot *domain.AccountSnapshot, now time.Time) {
+func (s *capabilityService) populateDatasetFreshness(item *domain.DatasetCapability, snapshot *domain.AccountSnapshot, now time.Time) {
 	if snapshot == nil {
 		return
 	}
@@ -71,7 +71,7 @@ func populateDatasetFreshness(item *domain.DatasetCapability, snapshot *domain.A
 		generated := snapshot.GeneratedAt
 		item.GeneratedAt = &generated
 	}
-	item.Fresh = snapshotFreshWithin(snapshot, now, defaultAggregationMaxAge)
+	item.Fresh = s.config.FreshnessBudgets.snapshotFreshWithin(snapshot, now, 0)
 	if item.Status == domain.SnapshotFresh && !item.Fresh {
 		item.Status = domain.SnapshotStale
 	}

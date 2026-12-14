@@ -82,7 +82,12 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 func (s *S3) Put(ctx context.Context, ownerUID, _ string, r io.Reader) (string, int64, error) {
-	return s.put(ctx, s.buildKey(ownerUID), r)
+	key := s.buildKey(ownerUID)
+	writtenKey, size, err := s.put(ctx, key, r)
+	if err != nil {
+		_ = s.Delete(ctx, key)
+	}
+	return writtenKey, size, err
 }
 
 func (s *S3) PutJobArtifact(ctx context.Context, ownerUID string, jobID domain.ID, kind string, r io.Reader) (string, int64, error) {
@@ -90,6 +95,8 @@ func (s *S3) PutJobArtifact(ctx context.Context, ownerUID string, jobID domain.I
 	if err != nil {
 		return "", 0, err
 	}
+	// An upload error can arrive after S3 committed the object. Leave this
+	// checkpointed key available for reconciliation and expiry cleanup.
 	return s.put(ctx, key, r)
 }
 
@@ -99,7 +106,6 @@ func (s *S3) put(ctx context.Context, key string, r io.Reader) (string, int64, e
 	uploader := manager.NewUploader(s.client)
 	_, err := uploader.Upload(ctx, &s3.PutObjectInput{Bucket: aws.String(s.cfg.Bucket), Key: aws.String(key), Body: cr})
 	if err != nil {
-		_ = s.Delete(ctx, key)
 		return "", 0, fmt.Errorf("upload object: %w", err)
 	}
 	return key, cr.n, nil
@@ -138,7 +144,8 @@ func (s *S3) Stat(ctx context.Context, key string) (*ObjectInfo, error) {
 	})
 	if err != nil {
 		var nsk *s3types.NoSuchKey
-		if errors.As(err, &nsk) {
+		var notFound *s3types.NotFound
+		if errors.As(err, &notFound) || errors.As(err, &nsk) {
 			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("head object: %w", err)

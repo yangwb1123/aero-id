@@ -3,13 +3,8 @@ package service
 import (
 	"bytes"
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"time"
 
@@ -18,48 +13,6 @@ import (
 	"github.com/aero/aero-id/internal/repository"
 	"github.com/aero/aero-id/internal/storage"
 )
-
-func deriveExportKey(value string) []byte {
-	if value == "" {
-		return nil
-	}
-	sum := sha256.Sum256([]byte(value))
-	return sum[:]
-}
-
-func encryptExport(data, key []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
-	}
-	const prefix = "AERO-ID-EXPORT-V1\x00"
-	return append([]byte(prefix), append(nonce, gcm.Seal(nil, nonce, data, nil)...)...), nil
-}
-
-func decryptExport(data, key []byte) ([]byte, error) {
-	const prefix = "AERO-ID-EXPORT-V1\x00"
-	if len(data) <= len(prefix) || string(data[:len(prefix)]) != prefix {
-		return nil, errors.New("invalid export artifact")
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil || len(data) < len(prefix)+gcm.NonceSize() {
-		return nil, errors.New("invalid export artifact")
-	}
-	offset := len(prefix)
-	return gcm.Open(nil, data[offset:offset+gcm.NonceSize()], data[offset+gcm.NonceSize():], nil)
-}
 
 //nolint:cyclop,funlen // export execution coordinates projection reads, encryption, storage, and durable job state.
 func (s *syncJobService) executeExport(ctx context.Context, job *domain.SyncJob) (*domain.SyncJob, error) {
@@ -103,7 +56,9 @@ func (s *syncJobService) executeExport(ctx context.Context, job *domain.SyncJob)
 	if err := s.recheckExportAccount(ctx, job); err != nil {
 		return s.exportDataFailure(ctx, job, err)
 	}
-	key, _, err := s.putSyncArtifact(ctx, job, "export", encrypted, manifest, "account-export-"+job.ID.String()+".bin")
+	artifact := syncArtifactWrite{body: bytes.NewReader(encrypted), size: int64(len(encrypted)),
+		manifestSHA256: exportPlainSHA256(data), result: manifest}
+	key, _, err := s.putSyncArtifact(ctx, job, "export", artifact, "account-export-"+job.ID.String()+".bin")
 	if key != "" {
 		manifest["_storage_key"] = key
 	}
@@ -127,33 +82,66 @@ func (s *syncJobService) executeExport(ctx context.Context, job *domain.SyncJob)
 }
 
 func (s *syncJobService) DownloadExport(ctx context.Context, id domain.ID, oneTime bool) ([]byte, error) {
+	download, err := s.OpenExportDownload(ctx, id, oneTime)
+	if err != nil {
+		return nil, err
+	}
+	defer download.Close()
+	if download.spool == nil {
+		return download.plain, nil
+	}
+	var plain bytes.Buffer
+	if err := download.WriteBody(ctx, &plain); err != nil {
+		return nil, apperr.Internal("export.read_failed", "failed to read export artifact").Wrap(err)
+	}
+	return plain.Bytes(), nil
+}
+
+func (s *syncJobService) OpenExportDownload(ctx context.Context, id domain.ID, oneTime bool) (*ExportDownload, error) {
+	return s.OpenExportDownloadWithLimit(ctx, id, oneTime, 0)
+}
+
+func (s *syncJobService) OpenExportDownloadWithLimit(ctx context.Context, id domain.ID, oneTime bool, maxBytes int64) (*ExportDownload, error) {
+	if maxBytes < 0 {
+		return nil, apperr.BadRequest("export.invalid_download_limit", "invalid export download limit")
+	}
 	job, err := s.loadExportDownload(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	plain, key, err := s.readExportArtifact(ctx, job)
+	body, err := s.prepareExportArtifact(ctx, job, true)
 	if err != nil {
 		return nil, err
 	}
-	if admitted, err := s.admitExportDownload(ctx, job, key, oneTime, len(plain)); admitted {
-		if err != nil {
-			return nil, err
-		}
-		return bytes.TrimSpace(plain), nil
+	body.plain = bytes.TrimSpace(body.plain)
+	if maxBytes > 0 && body.ContentLength() > maxBytes {
+		_ = body.Close()
+		return nil, apperr.Conflict("export.download_limit_exceeded", "export exceeds the requested download limit")
+	}
+	if err := s.authorizeExportDelivery(ctx, job, body.key, oneTime, int(body.size)); err != nil {
+		_ = body.Close()
+		return nil, err
+	}
+	return body, nil
+}
+
+func (s *syncJobService) authorizeExportDelivery(ctx context.Context, job *domain.SyncJob, key string, oneTime bool, size int) error {
+	if admitted, err := s.admitExportDownload(ctx, job, key, oneTime, size); admitted {
+		return err
 	}
 	if err := s.recheckLegacyExportDownload(ctx, job); err != nil {
-		return nil, err
+		return err
 	}
 	if s.audit != nil {
 		// audit-site: standalone-fact — successful export download access audit.
-		if err := s.audit.Record(ctx, exportDownloadAudit(ctx, job, oneTime, len(plain))); err != nil {
-			return nil, apperr.Unavailable("audit.ingest_failed", "audit record unavailable").Wrap(err)
+		if err := s.audit.Record(ctx, exportDownloadAudit(ctx, job, oneTime, size)); err != nil {
+			return apperr.Unavailable("audit.ingest_failed", "audit record unavailable").Wrap(err)
 		}
 	}
 	if err := s.burnOneTimeExport(ctx, job, key, oneTime); err != nil {
-		return nil, apperr.Internal("export.burn_failed", "failed to finalize one-time export").Wrap(err)
+		return apperr.Internal("export.burn_failed", "failed to finalize one-time export").Wrap(err)
 	}
-	return bytes.TrimSpace(plain), nil
+	return nil
 }
 
 func exportExpiry(value any) (time.Time, bool) {
@@ -171,33 +159,6 @@ func exportExpiry(value any) (time.Time, bool) {
 	default:
 		return time.Time{}, false
 	}
-}
-
-func (s *syncJobService) readExportArtifact(ctx context.Context, job *domain.SyncJob) ([]byte, string, error) {
-	key, _ := job.Result["_storage_key"].(string)
-	if key == "" || s.store == nil {
-		return nil, "", apperr.NotFound("export.not_found", "export artifact not found")
-	}
-	reader, err := s.store.Get(ctx, key)
-	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			return nil, "", apperr.NotFound("export.not_found", "export artifact not found")
-		}
-		return nil, "", apperr.Internal("export.read_failed", "failed to read export artifact").Wrap(err)
-	}
-	defer reader.Close()
-	data, err := io.ReadAll(io.LimitReader(reader, s.maxExport+257))
-	if err != nil || int64(len(data)) > s.maxExport+256 {
-		return nil, "", apperr.Internal("export.read_failed", "export artifact is too large").Wrap(err)
-	}
-	plain, manifest, err := s.decodeExportArtifact(data)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := s.validateDownloadedArtifact(ctx, job, key, len(data), manifest); err != nil {
-		return nil, "", err
-	}
-	return plain, key, nil
 }
 
 func exportDownloadAudit(ctx context.Context, job *domain.SyncJob, oneTime bool, size int) AuditFactInput {

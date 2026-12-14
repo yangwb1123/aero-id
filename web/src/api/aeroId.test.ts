@@ -608,7 +608,10 @@ describe("AeroIdClient", () => {
     const blob = await client.downloadExport("job-1", true);
 
     expect(requested.pathname).toBe("/v1/sync/jobs/job-1/export/download");
-    expect(requested.searchParams.get("one_time")).toBe("true");
+    expect(Object.fromEntries(requested.searchParams)).toEqual({
+      one_time: "true",
+      max_bytes: "67108864",
+    });
     expect(headers.get("Authorization")).toBe("Bearer download-token");
     expect(blob.size).toBe(15);
   });
@@ -629,6 +632,30 @@ describe("AeroIdClient", () => {
     await expect(client.downloadExport("job-1")).rejects.toMatchObject({
       code: "response.too_large",
     });
+  });
+
+  it("preserves the server rejection before an oversized export is admitted", async () => {
+    const fetcher = vi.fn(async () =>
+      json(
+        {
+          error: {
+            code: "export.download_limit_exceeded",
+            message: "export exceeds requested download limit",
+          },
+        },
+        { status: 409 },
+      ),
+    );
+    const client = new AeroIdClient(
+      "https://accounts.example.test/v1",
+      () => "token",
+      fetcher as typeof fetch,
+    );
+    await expect(client.downloadExport("job-1")).rejects.toMatchObject({
+      status: 409,
+      code: "export.download_limit_exceeded",
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it("preserves stable API error metadata without exposing the bearer token", async () => {

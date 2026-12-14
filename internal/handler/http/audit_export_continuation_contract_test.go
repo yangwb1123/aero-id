@@ -95,7 +95,7 @@ func TestAuditExportContinuationHTTPGetAndListPublishExactBindingWithoutPrivateC
 	gin.SetMode(gin.TestMode)
 	svc := &auditContinuationHTTPStub{job: auditContinuationHTTPJob()}
 	engine := gin.New()
-	httpapi.NewSyncJobHandler(svc, nil).RegisterRoutes(httpapi.Routes{Auth: engine.Group("/v1")})
+	httpapi.NewSyncJobHandler(svc, nil).RegisterRoutes(httpapi.Routes{ControlPlaneTasks: engine.Group("/v1")})
 	for _, path := range []string{"/v1/sync/jobs/" + auditContinuationChild,
 		"/v1/sync/jobs?limit=50&cursor=" + url.QueryEscape("original/+?%&cursor")} {
 		recorder := httptest.NewRecorder()

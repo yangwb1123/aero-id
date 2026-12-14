@@ -37,6 +37,8 @@ type serviceDependencies struct {
 	summaryApplication repository.SummaryApplication
 	auditLedger        service.AuditLedgerService
 	auditLedgerRepo    repository.FullAuditLedgerRepository
+	disconnectBanned   func(string)
+	exportFraming      service.SyncJobOption
 
 	fileRepo         repository.FileRepository
 	fileShareRepo    repository.FileShareRepository
@@ -58,35 +60,39 @@ type serviceDependencies struct {
 // serviceBundle carries every service and worker-stop the rest of the
 // composition root needs, so builder signatures stay small.
 type serviceBundle struct {
-	fileSvc              service.FileService
-	msgSvc               service.MessageService
-	commentSvc           service.CommentService
-	notifSvc             service.NotificationService
-	blockSvc             service.BlockService
-	prefSvc              service.PreferenceService
-	searchSvc            service.SearchService
-	adminSvc             service.AdminService
-	accountSvc           service.AccountService
-	agentMembershipSvc   service.AgentMembershipCheckService
-	regionFencingSvc     service.RegionFencingService
-	cutoverSvc           service.LegacyCutoverService
-	legacyMigrationSvc   service.LegacyMigrationService
-	aggregationSvc       service.AggregationService
-	capabilitySvc        service.CapabilityService
-	commandIntentSvc     service.CommandIntentService
-	eventIngestSvc       service.EventIngestService
-	operationSvc         service.OperationService
-	replaySvc            service.ReplayService
-	projectionReplaySvc  service.ReplayProjectionService
-	syncJobSvc           service.SyncJobService
-	banSvc               service.BanService
-	replicationSvc       service.ProjectionReplicationService
-	permissionChecker    middleware.PermissionChecker
-	auditVerificationSvc service.AuditVerificationService
+	fileSvc                  service.FileService
+	msgSvc                   service.MessageService
+	commentSvc               service.CommentService
+	notifSvc                 service.NotificationService
+	blockSvc                 service.BlockService
+	prefSvc                  service.PreferenceService
+	searchSvc                service.SearchService
+	adminSvc                 service.AdminService
+	accountSvc               service.AccountService
+	agentMembershipSvc       service.AgentMembershipCheckService
+	regionFencingSvc         service.RegionFencingService
+	cutoverSvc               service.LegacyCutoverService
+	legacyMigrationSvc       service.LegacyMigrationService
+	aggregationSvc           service.AggregationService
+	capabilitySvc            service.CapabilityService
+	commandIntentSvc         service.CommandIntentService
+	eventIngestSvc           service.EventIngestService
+	operationSvc             service.OperationService
+	taskExceptionSvc         service.TaskExceptionService
+	replaySvc                service.ReplayService
+	projectionReplaySvc      service.ReplayProjectionService
+	syncJobSvc               service.SyncJobService
+	syncProjectionVisibility service.SyncProjectionVisibilityReader
+	callbackDeliveryControl  service.CallbackDeliveryControlService
+	banSvc                   service.BanService
+	replicationSvc           service.ProjectionReplicationService
+	permissionChecker        middleware.PermissionChecker
+	auditVerificationSvc     service.AuditVerificationService
 
 	stopEventBus    func()
 	stopReplication func()
 	drainOperations func()
+	drainSyncJobs   func()
 	stopOperations  func()
 	stopSyncJobs    func()
 	stopQuotaSaga   func()
@@ -94,11 +100,9 @@ type serviceBundle struct {
 
 // buildServices constructs every domain service wired into both transports,
 // selects the permission checker, and runs the fail-closed audit-wiring
-// assertions (extracted from new.go so the composition root stays under the
-// file-size gate). The optional event-bus consumer and projection-replication
-// workers are started here in their current relative order; their stop
-// functions flow back through the bundle so the failure path in new.go is
-// unchanged.
+// assertions. Automatic task execution, event consumption and replication
+// start only on worker-capable nodes. The services also support request-driven
+// execution and ingest, so they are constructed independently of those loops.
 func buildServices(deps serviceDependencies) (serviceBundle, error) {
 	fileSvc := service.NewFileService(deps.fileRepo, deps.store, deps.cfg.Storage.Type,
 		service.WithMaxUploadBytes(deps.cfg.Storage.MaxUploadBytes),
@@ -160,23 +164,32 @@ func buildServices(deps serviceDependencies) (serviceBundle, error) {
 	legacyMigrationSvc := service.NewLegacyMigrationServiceWithAuditAndAccounts(
 		repository.NewLegacyMigrationRepository(deps.gdb), deps.auditLedger, deps.accountRepo,
 		deps.cfg.Account.Issuer, deps.sourceConnectors...)
-	aggregationSvc := service.NewAggregationServiceWithAuthoritativeAccounts(accountSvc, deps.accountRepo,
-		deps.snapshotRepo, deps.summaryApplication, deps.sourceConnectors...)
+	freshnessBudgets := service.NewDatasetFreshnessBudgets(deps.cfg.Account.DatasetFreshnessBudgets)
+	aggregationSvc := service.NewAggregationServiceWithFreshnessBudgets(accountSvc, deps.accountRepo,
+		deps.snapshotRepo, deps.summaryApplication, freshnessBudgets, deps.sourceConnectors...)
+	if setter, ok := aggregationSvc.(service.BoundedRefreshObserverSetter); ok && deps.metricsReg != nil {
+		setter.SetBoundedRefreshObserver(deps.metricsReg.ObserveBoundedRefresh)
+	}
 	eventIngestSvc := service.NewEventIngestService(deps.eventReceiptRepo,
 		service.WithEventAllowedRegions(deps.cfg.EventIngest.AllowedRegions),
 		service.WithEventIngestAudit(deps.auditLedger),
 		service.WithEventIngestMetrics(deps.controlMetrics))
 
-	// P3-04: optional NATS JetStream consumer feeding the same ingest service.
-	stopEventBus, err := buildEventBusConsumer(deps.cfg, deps.log, eventIngestSvc)
-	if err != nil {
-		return serviceBundle{}, err
-	}
-
-	// P6-03: optional cross-region projection replication worker.
-	replicationSvc, stopReplication, err := buildProjectionReplication(deps.cfg, deps.gdb, deps.log, deps.metricsReg, deps.auditLedger)
-	if err != nil {
-		return serviceBundle{}, err
+	runWorkers := runsControlPlaneWorkers(deps.cfg)
+	var stopEventBus, stopReplication func()
+	var replicationSvc service.ProjectionReplicationService
+	if runWorkers {
+		stopEventBus, err = buildEventBusConsumer(deps.cfg, deps.log, eventIngestSvc)
+		if err != nil {
+			return serviceBundle{}, err
+		}
+		replicationSvc, stopReplication, err = buildProjectionReplication(deps.cfg, deps.gdb, deps.log, deps.metricsReg, deps.auditLedger)
+		if err != nil {
+			if stopEventBus != nil {
+				stopEventBus()
+			}
+			return serviceBundle{}, err
+		}
 	}
 	operationRunner := service.NewConnectorOperationRunner(deps.accountRepo, deps.summaryApplication, deps.sourceConnectors...)
 	operationSvc := service.NewOperationService(deps.operationRepo,
@@ -192,7 +205,7 @@ func buildServices(deps serviceDependencies) (serviceBundle, error) {
 	if controller, ok := operationSvc.(service.OperationDrainController); ok {
 		drainOperations = func() { controller.SetDraining(true) }
 	}
-	if worker, ok := operationSvc.(service.OperationWorkerService); ok {
+	if worker, ok := operationSvc.(service.OperationWorkerService); runWorkers && ok {
 		stopOperations = worker.Start(deps.workerContext, time.Second)
 	}
 	replaySvc := service.NewReplayService(deps.auditLedger, operationSvc,
@@ -208,17 +221,26 @@ func buildServices(deps serviceDependencies) (serviceBundle, error) {
 		service.WithSyncJobAuditLedger(repository.NewAuditLedgerRepository(deps.gdb,
 			repository.AuditLedgerConfig{SigningKey: deps.cfg.AuditLedger.SigningKey})),
 		service.WithSyncExportConfig(deps.cfg.Export.EncryptionKey, deps.cfg.Export.MaxBytes, deps.cfg.Export.ArtifactTTL),
+		deps.exportFraming,
+		service.WithSyncProjectionVisibility(deps.cfg.Account.SyncProjectionVisibility),
 		service.WithSyncJobRegion(deps.cfg.Account.Region),
 		service.WithSyncJobMetrics(deps.controlMetrics))
-	stopSyncJobs := syncJobSvc.Start(deps.workerContext, time.Second)
-	var stopQuotaSaga func()
-	if quotaWorker, ok := accountSvc.(interface {
-		StartAccountQuotaReconciler(context.Context, time.Duration) func()
-	}); ok {
-		stopQuotaSaga = quotaWorker.StartAccountQuotaReconciler(deps.workerContext, time.Second)
+	var drainSyncJobs func()
+	if controller, ok := syncJobSvc.(service.SyncJobDrainController); ok {
+		drainSyncJobs = controller.BeginDrain
+	}
+	var stopSyncJobs, stopQuotaSaga func()
+	if runWorkers {
+		stopSyncJobs = syncJobSvc.Start(deps.workerContext, time.Second)
+		if quotaWorker, ok := accountSvc.(interface {
+			StartAccountQuotaReconciler(context.Context, time.Duration) func()
+		}); ok {
+			stopQuotaSaga = quotaWorker.StartAccountQuotaReconciler(deps.workerContext, time.Second)
+		}
 	}
 	banSvc := service.NewBanService(deps.banRepo, adminSvc,
 		service.WithBanAuditLogger(deps.auditLedger),
+		service.WithBanDisconnect(deps.disconnectBanned),
 	)
 
 	// FM-8 wiring assertion: every service that owns an `if s.audit != nil`
@@ -254,14 +276,21 @@ func buildServices(deps serviceDependencies) (serviceBundle, error) {
 		agentMembershipSvc: agentMembershipSvc,
 		legacyMigrationSvc: legacyMigrationSvc,
 		aggregationSvc:     aggregationSvc, eventIngestSvc: eventIngestSvc,
-		capabilitySvc:    buildCapabilityService(deps, accountSvc),
+		capabilitySvc:    buildCapabilityService(deps, accountSvc, freshnessBudgets),
 		commandIntentSvc: buildCommandIntentService(deps, accountSvc, operationSvc, syncJobSvc),
 		operationSvc:     operationSvc, replaySvc: replaySvc, projectionReplaySvc: projectionReplaySvc,
-		syncJobSvc: syncJobSvc, banSvc: banSvc, replicationSvc: replicationSvc,
+		taskExceptionSvc: service.NewTaskExceptionService(repository.NewTaskExceptionRepository(deps.gdb, deps.auditLedgerRepo), deps.cfg.Account.Region),
+		syncJobSvc:       syncJobSvc, banSvc: banSvc, replicationSvc: replicationSvc,
+		syncProjectionVisibility: service.NewSyncProjectionVisibilityService(
+			repository.NewSyncProjectionVisibilityRepository(deps.gdb, deps.auditLedgerRepo),
+			deps.ssoClient, deps.cfg.Account.Region, deps.cfg.Account.SyncProjectionVisibility),
+		callbackDeliveryControl: service.NewCallbackDeliveryControlService(
+			repository.NewCallbackDeliveryControlRepository(deps.gdb, deps.auditLedgerRepo),
+			deps.ssoClient, deps.cfg.Account.Region, deps.cfg.Callback.SubscriptionDeliveryControl),
 		permissionChecker:    permissionChecker,
 		auditVerificationSvc: auditVerificationSvc,
 		stopEventBus:         stopEventBus, stopReplication: stopReplication,
-		drainOperations: drainOperations,
-		stopOperations:  stopOperations, stopSyncJobs: stopSyncJobs, stopQuotaSaga: stopQuotaSaga,
+		drainOperations: drainOperations, drainSyncJobs: drainSyncJobs,
+		stopOperations: stopOperations, stopSyncJobs: stopSyncJobs, stopQuotaSaga: stopQuotaSaga,
 	}, nil
 }

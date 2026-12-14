@@ -295,6 +295,34 @@ versioned Iris packages and do not depend on that local path.
 
 ## Configuration
 
+`account.dataset_freshness_budgets` optionally maps registered dataset IDs to
+durations between `1s` and `24h`. The configured duration is the default and
+maximum for that dataset. An explicit `max_age` can tighten it. Unconfigured
+datasets use the five-minute default or the caller's explicit `max_age`.
+Aggregation, bounded refresh admission and capability reports use the same
+freshness criteria, including projection expiry.
+
+`account.sync_projection_visibility` defaults to false. Enable it after
+verifying migration `000076` to let the original initiator use an audited
+observation of recorded local Sync/Reconcile writes. The console shows the
+observation alongside the original application receipt. [Console contract](docs/clients/aero-account-console-contract.md#当前本地投影核对)
+
+Per-source `background_query_max_concurrency` optionally reserves part of an
+existing query pool for Sync and Operation worker summaries. The default is
+zero. Positive values leave at least one slot for interactive queries.
+[Source workload limits](docs/contracts/source-account-summary.md#workload-isolation)
+
+`database.health_max_open_conns` optionally reserves connections from the
+application's existing `database.max_open_conns` budget for database readiness
+and degradation probes. Zero uses the normal pool. A positive reservation
+leaves at least one connection for application work. Scope is per process.
+
+`app.node_role` defaults to `combined`. A regional deployment can assign
+`api` and `worker` roles after migrating the database and configuring shared
+S3 storage. The API keeps business transports and the legacy notification relay.
+Workers expose HTTP health and metrics and run the automatic control-plane
+jobs. [Role rollout and verification](deployments/k8s/README.md#optional-api-and-worker-roles)
+
 Config is read from `configs/config.yaml`, with any value overridable by an
 `AERO_ID_*` environment variable. The committed config intentionally contains
 no database password or signing keys. Required secrets include
@@ -309,6 +337,11 @@ integration semantics are in
 [`docs/contracts/source-account-summary.md`](docs/contracts/source-account-summary.md).
 
 ## Command retry and export contracts
+
+Operation and Sync Job routes require verified Snaplink issuer, audience, expiry,
+subject, tenant and client. Missing claims return HTTP 401 or gRPC Unauthenticated
+before task handling. HTTP task routes continue to return writer epoch and stale
+read guidance when applicable.
 
 Operation and Sync creation persist a versioned request fingerprint with their
 existing audited receipt. The same normalized intent/key returns its existing
@@ -362,6 +395,13 @@ commit unknown plus audit before returning the sentinel. Revocation cannot cance
 already admitted call. Disposal of an expired/invalidated original artifact remains
 retention work, not permission to regenerate it. Distributed lifecycle, full integration
 and real authority/source/browser acceptance remain separate open gates.
+
+`export.audit_framed_artifacts` optionally writes framed ciphertext for new audit
+exports. The default remains V1. Framed recovery verifies the original key and
+expiry. API downloads stage only ciphertext and send the existing JSON attachment
+after full verification, current authorization and audit admission. Configure
+`export.ciphertext_spool_directory` and upgrade all readers before enabling writes.
+The Kubernetes release notes describe staging capacity and rollout order.
 
 Job/Operation list GETs require their root `jobs`/`operations` object array and,
 when present, a string `next_cursor`; empty arrays and absent/empty cursors remain
@@ -496,9 +536,12 @@ New keys require live retained-pointer proof and current guidance, never automat
 Registration and old HTTP/gRPC replay retain their limited cache/non-durable contracts;
 no old unknown result/key is automatically upgraded. Upgraded workers check the exact
 live lease and current parent scope/state before endpoint processing and again at HTTP
-transport admission. Unavailable/ineligible checks leave the original claim and attempts
-untouched; these local checks cannot recall admitted sends or provide dynamic coordinated
-pause. Registration/delivery now share one configured network-phase deadline across
+transport admission. Unavailable or ineligible checks leave the original claim and
+attempts available for reconciliation. With migration `000077`, claims carry the
+parent subscription revision and both checks enforce the per-subscription send pause.
+The optional management API uses an audited revision comparison to pause or resume a
+subscription. Future events still queue and admitted sends may complete. Registration
+and delivery share one configured network-phase deadline across
 DNS, checks, dial/TLS and bounded responses, rather than renewing it per phase.
 Connection-time DNS revalidation rejects whole mixed/special-address answers; cap32
 addresses/64KiB response headers and close single-use owned sockets on cancellation.

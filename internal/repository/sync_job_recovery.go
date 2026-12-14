@@ -106,6 +106,7 @@ type SyncJobArtifactBurner interface {
 // existing repository fakes and the public job contract remain compatible.
 type SyncJobRecoveryRepository interface {
 	SaveSummaryReplay(context.Context, SummaryReplayInput) error
+	// ListSummaryReplays verifies every decoded request against its stored digest.
 	ListSummaryReplays(context.Context, domain.ID) ([]SummaryReplay, error)
 	ResolveSummaryReplay(context.Context, domain.ID, string, int, string) error
 	EnsureEraseOutcomes(context.Context, domain.ID, string, []EraseOutcomeInput) error
@@ -162,7 +163,7 @@ func requestDigest(request domain.SummaryApplicationRequest) ([]byte, string, er
 	return data, hex.EncodeToString(sum[:]), nil
 }
 
-func (r *syncJobRepo) lockRecoveryJob(tx *gorm.DB, id domain.ID, worker string) (*syncJobRow, error) {
+func lockRecoveryJobTx(tx *gorm.DB, id domain.ID, worker string) (*syncJobRow, error) {
 	var row syncJobRow
 	// Lock the parent before touching recovery state. The lease check must use
 	// clock_timestamp(), not now(): PostgreSQL's now() is fixed at transaction
@@ -176,14 +177,21 @@ func (r *syncJobRepo) lockRecoveryJob(tx *gorm.DB, id domain.ID, worker string) 
 		}
 		return nil, result.Error
 	}
-	var live bool
-	if err := tx.Model(&syncJobRow{}).Select("lease_until > clock_timestamp()").Where("id = ?", id).Scan(&live).Error; err != nil {
+	if err := verifyRecoveryJobLeaseTx(tx, id); err != nil {
 		return nil, err
 	}
-	if !live {
-		return nil, ErrSyncJobLeaseLost
-	}
 	return &row, nil
+}
+
+func verifyRecoveryJobLeaseTx(tx *gorm.DB, id domain.ID) error {
+	var live bool
+	if err := tx.Model(&syncJobRow{}).Select("lease_until > clock_timestamp()").Where("id = ?", id).Scan(&live).Error; err != nil {
+		return err
+	}
+	if !live {
+		return ErrSyncJobLeaseLost
+	}
+	return nil
 }
 
 func (r *syncJobRepo) SaveSummaryReplay(ctx context.Context, input SummaryReplayInput) error {
@@ -193,11 +201,21 @@ func (r *syncJobRepo) SaveSummaryReplay(ctx context.Context, input SummaryReplay
 	}
 	worker := recoveryWorker(ctx)
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		job, err := r.lockRecoveryJob(tx, input.JobID, worker)
+		// Join the account disposition fence before the job lease: erase and
+		// export admission use the same order. The replay contains source data
+		// even when a later projection write never runs.
+		account, err := lockAccountDispositionTx(tx, input.Request.AccountID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrSyncReplayStateInvalid
+		}
 		if err != nil {
 			return err
 		}
-		if err := validateSummaryReplayInput(input, job); err != nil {
+		job, err := lockRecoveryJobTx(tx, input.JobID, worker)
+		if err != nil {
+			return err
+		}
+		if err := validateSummaryReplayInput(input, job, account); err != nil {
 			return err
 		}
 		row := &summaryReplayRow{JobID: input.JobID, Source: input.Source, ExecutionAttempt: input.ExecutionAttempt,
@@ -217,10 +235,13 @@ func (r *syncJobRepo) SaveSummaryReplay(ctx context.Context, input SummaryReplay
 	})
 }
 
-func validateSummaryReplayInput(input SummaryReplayInput, job *syncJobRow) error {
+func validateSummaryReplayInput(input SummaryReplayInput, job *syncJobRow, account *accountRow) error {
 	if input.ExecutionAttempt <= 0 || input.Source == "" || requestSourceMismatch(input.Request, input.Source) ||
-		input.Request.AccountID != job.AccountID || input.ExecutionAttempt != job.Attempt {
+		input.Request.AccountID != job.AccountID || input.ExecutionAttempt != job.Attempt || account.TenantID != job.TenantID {
 		return ErrSyncReplayStateInvalid
+	}
+	if account.Status == string(domain.AccountErased) {
+		return ErrAccountErased
 	}
 	return nil
 }
@@ -236,7 +257,7 @@ type SummaryReplayStateRepository interface {
 func (r *syncJobRepo) MarkSummaryReplayUnknown(ctx context.Context, id domain.ID, source string, attempt int) error {
 	worker := recoveryWorker(ctx)
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := r.lockRecoveryJob(tx, id, worker); err != nil {
+		if _, err := lockRecoveryJobTx(tx, id, worker); err != nil {
 			return err
 		}
 		updated := tx.Model(&summaryReplayRow{}).
@@ -295,7 +316,7 @@ func (r *syncJobRepo) ResolveSummaryReplay(ctx context.Context, id domain.ID, so
 	worker := recoveryWorker(ctx)
 	now := time.Now().UTC()
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := r.lockRecoveryJob(tx, id, worker); err != nil {
+		if _, err := lockRecoveryJobTx(tx, id, worker); err != nil {
 			return err
 		}
 		updated := tx.Model(&summaryReplayRow{}).Where("job_id = ? AND source = ? AND execution_attempt = ? AND request_sha256 = ?",
@@ -312,7 +333,7 @@ func (r *syncJobRepo) ResolveSummaryReplay(ctx context.Context, id domain.ID, so
 
 func (r *syncJobRepo) EnsureEraseOutcomes(ctx context.Context, id domain.ID, worker string, inputs []EraseOutcomeInput) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := r.lockRecoveryJob(tx, id, worker); err != nil {
+		if _, err := lockRecoveryJobTx(tx, id, worker); err != nil {
 			return err
 		}
 		for _, input := range inputs {
@@ -379,7 +400,7 @@ func (r *syncJobRepo) CheckpointEraseOutcome(ctx context.Context, checkpoint Era
 	}
 	now := time.Now().UTC()
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := r.lockRecoveryJob(tx, checkpoint.JobID, checkpoint.Worker); err != nil {
+		if _, err := lockRecoveryJobTx(tx, checkpoint.JobID, checkpoint.Worker); err != nil {
 			return err
 		}
 		var existing eraseOutcomeRow

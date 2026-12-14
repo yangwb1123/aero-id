@@ -3,10 +3,12 @@ import {
   jobCount,
   jobDatasetLabels,
   jobDatasets,
-  jobFlag,
   jobRecord,
   jobSourceLabels,
   jobText,
+  projectionVisibilityUnverified,
+  summaryApplicationReceipt,
+  summaryReplyCompleteness,
 } from "./jobSummaryFields";
 
 type Tone = "info" | "warning" | "success" | "danger";
@@ -198,12 +200,6 @@ const resultStatuses: Record<string, string> = {
   accepted: "来源已受理（不等于完成）",
   unknown: "来源结果未知",
 };
-const applicationOutcomes: Record<string, string> = {
-  applied: "已记录摘要应用（不保证每条投影更新）",
-  stale_ignored: "旧版本摘要已忽略（未据此覆盖新投影）",
-  reconciled: "已记录投影对账",
-  incomplete: "摘要不完整，未完整应用",
-};
 function mappedField(value: unknown, labels: Record<string, string>): string {
   if (value == null) return "来源未提供";
   return typeof value === "string" && Object.hasOwn(labels, value)
@@ -248,16 +244,16 @@ export function operationResult(step: JsonRecord, compensation = false) {
   if (summary) {
     fields.push({ label: "摘要投影条数", value: jobCount(result.count) });
     fields.push({
-      label: "摘要完整性",
-      value: jobFlag(
-        result.complete,
-        "所请求摘要已报告完整",
-        "所请求摘要不完整",
-      ),
+      label: "摘要回应完整性",
+      value: summaryReplyCompleteness(result.complete),
     });
     fields.push({
-      label: "本地应用结果",
-      value: mappedField(result.application_outcome, applicationOutcomes),
+      label: "本地应用回执",
+      value: summaryApplicationReceipt(result.application_outcome),
+    });
+    fields.push({
+      label: "当前投影可见性",
+      value: projectionVisibilityUnverified,
     });
     const skipped = skippedScope(result, step.source);
     if (skipped) fields.push({ label: "来源报告跳过范围", value: skipped });

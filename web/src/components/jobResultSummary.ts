@@ -3,11 +3,13 @@ import {
   jobCount,
   jobDatasetLabels,
   jobDatasets,
-  jobFlag,
   jobRecord,
   jobScope,
   jobSourceLabels,
   jobText,
+  projectionVisibilityUnverified,
+  summaryApplicationReceipt,
+  summaryReplyCompleteness,
 } from "./jobSummaryFields";
 
 type Tone = "info" | "success" | "warning" | "danger";
@@ -94,8 +96,8 @@ export function jobOutcome(job: JsonRecord) {
   };
 }
 const sourceStatuses: Record<string, string> = {
-  synced: "已应用摘要",
-  partial: "已应用部分摘要",
+  synced: "已收到来源摘要",
+  partial: "来源摘要回应不完整",
   reconciled: "已核实原摘要回执",
   not_configured: "来源未接通",
   unavailable: "来源不可用",
@@ -109,12 +111,6 @@ const sourceStatuses: Record<string, string> = {
   failed: "来源报告失败",
   unknown: "来源结果未知",
   pending: "来源结果待处理",
-};
-const applyOutcomes: Record<string, string> = {
-  applied: "本地摘要已应用",
-  stale_ignored: "旧版本已忽略",
-  reconciled: "本地摘要已对账",
-  incomplete: "本地摘要应用不完整",
 };
 function code(value: unknown): string | undefined {
   return typeof value === "string" && /^[a-z][a-z0-9_.]{0,127}$/.test(value)
@@ -134,22 +130,27 @@ function sourceTitle(entry: JsonRecord | undefined, kind: unknown): string {
   if (kind !== "erase" && status === "succeeded") return "未识别的来源状态";
   return sourceStatuses[status];
 }
+
+function sourceApplicationOutcome(entry: JsonRecord | undefined): unknown {
+  if (entry?.status === "synced" || entry?.status === "partial")
+    return entry.application_outcome;
+  if (entry?.status === "reconciled") return entry.outcome;
+  return undefined;
+}
+
 function summaryFields(entry: JsonRecord | undefined, kind: unknown) {
-  if (!entry || (kind !== "sync" && kind !== "reconcile")) return {};
-  const outcome =
-    typeof entry.outcome === "string" &&
-    Object.hasOwn(applyOutcomes, entry.outcome)
-      ? applyOutcomes[entry.outcome]
-      : undefined;
+  if (kind !== "sync" && kind !== "reconcile") return {};
   return {
-    count: jobCount(entry.count),
-    complete:
-      entry.complete === undefined
-        ? undefined
-        : jobFlag(entry.complete, "来源报告摘要完整", "来源报告摘要不完整"),
-    drift: kind === "reconcile" ? jobCount(entry.drift_count) : undefined,
-    repaired: kind === "reconcile" ? jobCount(entry.repaired_count) : undefined,
-    outcome,
+    count: entry ? jobCount(entry.count) : undefined,
+    complete: summaryReplyCompleteness(entry?.complete),
+    drift:
+      entry && kind === "reconcile" ? jobCount(entry.drift_count) : undefined,
+    repaired:
+      entry && kind === "reconcile"
+        ? jobCount(entry.repaired_count)
+        : undefined,
+    outcome: summaryApplicationReceipt(sourceApplicationOutcome(entry)),
+    visibility: projectionVisibilityUnverified,
   };
 }
 function skippedFields(entry: JsonRecord | undefined, source: string) {

@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AeroIdClient } from "../api/aeroId";
-import type { JsonRecord } from "../types";
+import { ref } from "vue";
+import { AeroIdClient } from "../api/aeroId";
+import type { AuditVerificationPage } from "../api/auditVerification";
+import type { CapabilityReport, JsonRecord } from "../types";
 import AuditEventDetails from "./AuditEventDetails.vue";
 import {
   commandButton,
+  commandTestReport,
   flushCommandUI,
   mountCommandTest,
   unmountCommandTests,
@@ -69,21 +72,106 @@ const baseEvent: JsonRecord = {
   },
 };
 
-function auditClient(verify: () => Promise<JsonRecord>) {
-  const verifyAuditChain = vi.fn(verify);
-  return {
-    client: { verifyAuditChain } as unknown as AeroIdClient,
-    verifyAuditChain,
-  };
-}
+const head = {
+  id: "01900000-0000-7000-8000-000000000003",
+  chain_sequence: "3",
+  record_hash: "a".repeat(64),
+  signature_version: 1,
+} as const;
+const verifiedPage: AuditVerificationPage = {
+  source: "aero-id",
+  partition: "tenant-id:account-id",
+  head,
+  last: head,
+  page_start_sequence: "1",
+  page_count: "3",
+  verified_count: "3",
+  limit: 50,
+  next_cursor: "",
+  complete: true,
+  verified: true,
+  empty: false,
+  status: "verified",
+};
+const longHead = { ...head, chain_sequence: "51" };
+const firstPage: AuditVerificationPage = {
+  ...verifiedPage,
+  head: longHead,
+  last: {
+    ...head,
+    id: "01900000-0000-7000-8000-000000000002",
+    chain_sequence: "50",
+    record_hash: "b".repeat(64),
+  },
+  page_count: "50",
+  verified_count: "50",
+  next_cursor: "opaque-cursor",
+  complete: false,
+  verified: false,
+  status: "in_progress",
+};
+const lastPage: AuditVerificationPage = {
+  ...verifiedPage,
+  head: longHead,
+  last: longHead,
+  page_start_sequence: "51",
+  page_count: "1",
+  verified_count: "51",
+};
+const asPage = (data: unknown) => Response.json({ data });
+const auditError = (status: number, code: string) =>
+  Response.json({ error: { code, message: "UNSAFE_DIAGNOSTIC" } }, { status });
 
 function mountAuditEvent(
   event: JsonRecord = baseEvent,
-  verify: () => Promise<JsonRecord> = async () => ({ verified: true }),
+  verify: () => Promise<Response> = async () => asPage(verifiedPage),
 ) {
-  const { client, verifyAuditChain } = auditClient(verify);
-  const mounted = mountCommandTest(AuditEventDetails, { client, event });
-  return { ...mounted, verifyAuditChain };
+  const fetcher = vi.fn<typeof fetch>(verify);
+  const client = new AeroIdClient(
+    "https://id.example/v1",
+    () => "token",
+    fetcher,
+  );
+  const report = ref<CapabilityReport | undefined>({
+    ...commandTestReport(),
+    tenant_id: "tenant-id",
+  });
+  const scope = ref(
+    JSON.stringify([
+      "https://id.example/v1",
+      report.value?.issuer,
+      report.value?.client_id,
+      "tenant-id",
+      report.value?.account_id,
+    ]),
+  );
+  const mounted = mountCommandTest(
+    AuditEventDetails,
+    { client, event },
+    { report, scope },
+  );
+  return { ...mounted, fetcher };
+}
+
+function requestURL(
+  fetcher: ReturnType<typeof vi.fn<typeof fetch>>,
+  index: number,
+) {
+  return new URL(String(fetcher.mock.calls[index][0]));
+}
+
+function verificationStatus(root: HTMLElement): string | null | undefined {
+  return root
+    .querySelector("[data-audit-verification-status]")
+    ?.getAttribute("data-audit-verification-status");
+}
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 describe("AuditEventDetails readable business facts", () => {
@@ -167,25 +255,27 @@ describe("AuditEventDetails readable business facts", () => {
   });
 
   it("verifies only on explicit action with the original source and partition", async () => {
-    const { root, verifyAuditChain } = mountAuditEvent();
+    const { root, fetcher } = mountAuditEvent();
     await flushCommandUI();
-    expect(verifyAuditChain).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
     expect(root.textContent).not.toContain("审计链验证通过");
 
     commandButton(root, "验证所属分区链").click();
     await flushCommandUI();
-    expect(verifyAuditChain).toHaveBeenCalledTimes(1);
-    expect(verifyAuditChain).toHaveBeenCalledWith(
-      "aero-id",
-      "tenant-id:account-id",
-    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const url = requestURL(fetcher, 0);
+    expect(url.pathname).toBe("/v1/audit/verify-page");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      source: "aero-id",
+      partition: "account-id",
+    });
     expect(root.textContent).toContain("审计链验证通过");
     expect(root.textContent).toContain("aero-id / tenant-id:account-id");
   });
 
   it.each([
-    ["not verified", async () => ({ verified: false })],
-    ["string true", async () => ({ verified: "true" })],
+    ["not verified", async () => asPage({ ...verifiedPage, verified: false })],
+    ["string true", async () => asPage({ ...verifiedPage, verified: "true" })],
     [
       "rejected",
       async () => {
@@ -198,6 +288,159 @@ describe("AuditEventDetails readable business facts", () => {
     await flushCommandUI();
     expect(root.textContent).toContain("审计链验证失败");
     expect(root.textContent).not.toContain("审计链验证通过");
+  });
+
+  it("keeps accepted progress during a retryable failure and reuses the original cursor", async () => {
+    const { root, fetcher } = mountAuditEvent();
+    fetcher.mockResolvedValueOnce(asPage(firstPage));
+    fetcher.mockResolvedValueOnce(auditError(503, "audit.ingest_failed"));
+    fetcher.mockResolvedValueOnce(asPage(lastPage));
+    commandButton(root, "验证所属分区链").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("in_progress");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(root.textContent).not.toContain(firstPage.next_cursor);
+
+    commandButton(root, "核验下一页").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("error");
+    expect(root.textContent).toContain("本次读取审计未获确认");
+    expect(root.textContent).toContain("累计核验 50 条");
+    expect(root.textContent).not.toContain("UNSAFE_DIAGNOSTIC");
+
+    commandButton(root, "重试本页").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("verified");
+    expect(root.textContent).toContain("累计核验 51 条");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(requestURL(fetcher, 1).href).toBe(requestURL(fetcher, 2).href);
+    expect(Object.fromEntries(requestURL(fetcher, 2).searchParams)).toEqual({
+      cursor: firstPage.next_cursor,
+    });
+  });
+
+  it("discards an expired cursor and restarts only on explicit action", async () => {
+    const { root, fetcher } = mountAuditEvent();
+    fetcher.mockResolvedValueOnce(asPage(firstPage));
+    fetcher.mockResolvedValueOnce(
+      auditError(400, "audit.verification_cursor_invalid"),
+    );
+    commandButton(root, "验证所属分区链").click();
+    await flushCommandUI();
+    commandButton(root, "核验下一页").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("error");
+    expect(root.textContent).toContain("续页游标已过期或失效");
+    expect(root.textContent).not.toContain("重试本页");
+    expect(root.querySelector("[data-audit-verification-progress]")).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    commandButton(root, "从第一页重新核验").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("verified");
+    expect(requestURL(fetcher, 2).href).toBe(requestURL(fetcher, 0).href);
+  });
+
+  it("reports an empty partition without reporting verification success", async () => {
+    const empty = {
+      id: "",
+      chain_sequence: "0",
+      record_hash: "",
+      signature_version: 0,
+    };
+    const { root, fetcher } = mountAuditEvent();
+    fetcher.mockResolvedValueOnce(
+      asPage({
+        ...verifiedPage,
+        head: empty,
+        last: empty,
+        page_start_sequence: "0",
+        page_count: "0",
+        verified_count: "0",
+        verified: false,
+        empty: true,
+        status: "empty",
+      }),
+    );
+    commandButton(root, "验证所属分区链").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("empty");
+    expect(root.textContent).not.toContain("审计链验证通过");
+    expect(root.querySelector("[data-audit-verification-progress]")).toBeNull();
+  });
+
+  it("hides proof pending capability refresh and clears it on a published denial", async () => {
+    const { root, report, fetcher } = mountAuditEvent();
+    const original = report.value!;
+    commandButton(root, "验证所属分区链").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("verified");
+    report.value = undefined;
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("unavailable");
+    expect(root.textContent).not.toContain("审计链验证通过");
+    expect(root.querySelector("[data-audit-verification-progress]")).toBeNull();
+    report.value = { ...original };
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("verified");
+    report.value = { ...original, capabilities: [] };
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("unavailable");
+    report.value = { ...original };
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("idle");
+    report.value = { ...original, tenant_id: "another-tenant" };
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("unavailable");
+    expect(root.textContent).not.toContain("验证所属分区链");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts stopped and revoked reads without adopting late results", async () => {
+    const { root, report, fetcher } = mountAuditEvent();
+    const late = deferredResponse();
+    fetcher.mockReturnValueOnce(late.promise);
+    commandButton(root, "验证所属分区链").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("loading");
+    commandButton(root, "停止等待").click();
+    const stoppedSignal = fetcher.mock.calls[0][1]?.signal;
+    expect(stoppedSignal?.aborted).toBe(true);
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("paused");
+    late.resolve(asPage(verifiedPage));
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("paused");
+
+    const original = report.value!;
+    const revoked = deferredResponse();
+    fetcher.mockReturnValueOnce(revoked.promise);
+    commandButton(root, "从第一页重新核验").click();
+    await flushCommandUI();
+    report.value = undefined;
+    expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    revoked.resolve(asPage(verifiedPage));
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("unavailable");
+    report.value = original;
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("paused");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks the same report after a forbidden response", async () => {
+    const { root, report, fetcher } = mountAuditEvent();
+    fetcher.mockResolvedValueOnce(auditError(403, "auth.forbidden"));
+    commandButton(root, "验证所属分区链").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("error");
+    expect(root.textContent).not.toContain("从第一页重新核验");
+    report.value = { ...report.value! };
+    await flushCommandUI();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    commandButton(root, "从第一页重新核验").click();
+    await flushCommandUI();
+    expect(verificationStatus(root)).toBe("verified");
   });
 
   it("keeps forward and compensation counters apart and does not borrow a source operation ID", () => {

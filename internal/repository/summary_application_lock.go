@@ -15,6 +15,10 @@ func lockSummaryRowsTx(tx *gorm.DB, accountID domain.ID, source string) error {
 	if err := lockSummaryAccountTx(tx, accountID); err != nil {
 		return err
 	}
+	return lockSummaryProjectionRowsTx(tx, accountID, source)
+}
+
+func lockSummaryProjectionRowsTx(tx *gorm.DB, accountID domain.ID, source string) error {
 	if err := lockSummarySnapshotsTx(tx, accountID, source); err != nil {
 		return err
 	}

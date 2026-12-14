@@ -40,6 +40,14 @@ describe("bounded explicit Operation result mapping", () => {
     });
     expect(mapped.incomplete).toBe(true);
     expect(mapped.fields).toContainEqual({ label: "摘要投影条数", value: "0" });
+    expect(mapped.fields).toContainEqual({
+      label: "摘要回应完整性",
+      value: "所请求摘要不完整",
+    });
+    expect(mapped.fields).toContainEqual({
+      label: "当前投影可见性",
+      value: "本次结果在当前投影中的可见性未核验",
+    });
     expect(mapped.fields.map((field) => field.value).join(" ")).toContain(
       "旧版本摘要已忽略",
     );
@@ -89,14 +97,26 @@ describe("bounded explicit Operation result mapping", () => {
   it("separates forward and compensation results and IDs without fallback", () => {
     const step = {
       action: "summary",
-      result: { count: 2 },
+      result: { count: 2, application_outcome: "applied", complete: true },
       compensation_action: "summary",
       compensation_status: "succeeded",
-      compensation_result: { count: 0, complete: true },
+      compensation_result: { count: 0, complete: true, visible: true },
     };
     expect(operationResult(step, true).fields).toContainEqual({
       label: "摘要投影条数",
       value: "0",
+    });
+    expect(operationResult(step).fields).toContainEqual({
+      label: "本地应用回执",
+      value: "已记录摘要应用（未记录逐数据集写入）",
+    });
+    expect(operationResult(step, true).fields).toContainEqual({
+      label: "本地应用回执",
+      value: "本次结果未报告",
+    });
+    expect(operationResult(step, true).fields).toContainEqual({
+      label: "当前投影可见性",
+      value: "本次结果在当前投影中的可见性未核验",
     });
     expect(compensationState(step).title).toBe("补偿 · 步骤成功");
     expect(compensationState(step).detail).toContain("不代表整体回滚");

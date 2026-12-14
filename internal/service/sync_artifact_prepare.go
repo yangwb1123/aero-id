@@ -10,7 +10,7 @@ import (
 )
 
 func (s *syncJobService) prepareJobArtifact(ctx context.Context, job *domain.SyncJob, kind string,
-	data []byte, manifest map[string]any) (string, error) {
+	artifact syncArtifactWrite) (string, error) {
 	if _, ok := s.store.(storage.JobArtifactWriter); !ok {
 		return "", nil // Legacy ports do not have a predictable object namespace.
 	}
@@ -24,7 +24,7 @@ func (s *syncJobService) prepareJobArtifact(ctx context.Context, job *domain.Syn
 	}
 	// Persist the exact key/digest/size/TTL BEFORE the remote write. A crash or
 	// lost Put response can only reconcile this object; never generate another.
-	return key, s.checkpointJobArtifact(ctx, recovery, job, kind, key, int64(len(data)), manifest)
+	return key, s.checkpointJobArtifact(ctx, recovery, job, kind, key, artifact)
 }
 
 func artifactResultMetadata(kind domain.SyncJobType, manifest map[string]any) map[string]any {

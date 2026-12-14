@@ -40,7 +40,7 @@ func TestOperationHTTPExposesOnlyExplicitApprovedStepScope(t *testing.T) {
 			}}}
 			stub := &operationScopeContractStub{operationActionContractStub{value: operation}}
 			engine := gin.New()
-			httpapi.NewOperationHandler(stub).RegisterRoutes(httpapi.Routes{Auth: engine.Group("/v1")})
+			httpapi.NewOperationHandler(stub).RegisterRoutes(httpapi.Routes{ControlPlaneTasks: engine.Group("/v1")})
 			method, path, body := operationScopeRequest(action, id.String())
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, httptest.NewRequest(method, path, strings.NewReader(body)))
@@ -154,7 +154,7 @@ func TestOperationHTTPDoesNotInventMissingOrInvalidStepScope(t *testing.T) {
 				Steps:          []*domain.OperationStep{{Source: "aero-vault", Action: "summary", RequestPayload: item.payload}}}
 			stub := &operationScopeContractStub{operationActionContractStub{value: operation}}
 			engine := gin.New()
-			httpapi.NewOperationHandler(stub).RegisterRoutes(httpapi.Routes{Auth: engine.Group("/v1")})
+			httpapi.NewOperationHandler(stub).RegisterRoutes(httpapi.Routes{ControlPlaneTasks: engine.Group("/v1")})
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/v1/operations/01800000-0000-7000-8000-000000000003", nil))
 			step := operationScopeData(t, recorder, "get")["steps"].([]any)[0].(map[string]any)

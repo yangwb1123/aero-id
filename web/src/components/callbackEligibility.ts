@@ -20,6 +20,19 @@ export function callbackActionAvailable(
 ): boolean {
   return callbackFeatureAvailable(report, scope, "callback.manage");
 }
+export function callbackDeliveryControlAvailable(
+  report: CapabilityReport | undefined,
+  scope: string | undefined,
+): boolean {
+  return (
+    callbackReadAvailable(report, scope) &&
+    callbackFeatureAvailable(
+      report,
+      scope,
+      "callback.subscription_delivery_control",
+    )
+  );
+}
 function callbackFeatureAvailable(
   report: CapabilityReport | undefined,
   scope: string | undefined,

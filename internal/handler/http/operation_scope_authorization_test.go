@@ -63,7 +63,7 @@ func TestOperationScopeMetadataRequiresExistingReadAuthority(t *testing.T) {
 				c.Request = c.Request.WithContext(ctx)
 				c.Next()
 			})
-			httpapi.NewOperationHandler(svc).RegisterRoutes(httpapi.Routes{Auth: engine.Group("/v1")})
+			httpapi.NewOperationHandler(svc).RegisterRoutes(httpapi.Routes{ControlPlaneTasks: engine.Group("/v1")})
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/v1/operations/"+id.String(), nil))
 			if recorder.Code != item.status {

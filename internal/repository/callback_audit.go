@@ -270,27 +270,3 @@ func (r *callbackRepo) DeadLetterTenants(ctx context.Context, ids []domain.ID, l
 	}
 	return tenants, nil
 }
-
-// PurgeDeadLetterDeliveries deletes dead_letter deliveries past the retention
-// cutoff (B2-5 WORKER-1), excluding leased rows, bounded, ordered by
-// (updated_at, id) so the cutoff is an index range bound on
-// idx_callback_deliveries_purge, with the outer status qual re-checked by EPQ
-// against the new row version (a concurrently requeued row survives) and
-// FOR UPDATE SKIP LOCKED in the subquery so purge never blocks on an
-// in-flight requeue.
-func (r *callbackRepo) PurgeDeadLetterDeliveries(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
-	if limit <= 0 {
-		limit = purgeDefaultLimit
-	}
-	sub := r.db.WithContext(ctx).Model(&callbackDeliveryRow{}).
-		Where("status = 'dead_letter' AND lease_owner = '' AND (lease_until IS NULL OR lease_until < now()) AND updated_at < ?", cutoff).
-		Order("updated_at ASC, id ASC").
-		Select("id").
-		Limit(limit).
-		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate, Options: clause.LockingOptionsSkipLocked})
-	result := r.db.WithContext(ctx).Where("id IN (?) AND status = 'dead_letter'", sub).Delete(&callbackDeliveryRow{})
-	if result.Error != nil {
-		return 0, fmt.Errorf("purge dead-letter deliveries: %w", result.Error)
-	}
-	return result.RowsAffected, nil
-}

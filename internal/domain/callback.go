@@ -26,16 +26,18 @@ type CallbackDelivery struct {
 	Attempt        int
 	// LeaseGeneration changes on every claim and fences stale finishers,
 	// including a reclaim by the same worker ID.
-	LeaseGeneration  int64
-	LeaseOwner       string
-	LeaseUntil       *time.Time
-	NextAttemptAt    time.Time
-	StatusCode       int
-	ResponseBody     string
-	ErrorCode        string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	Endpoint         string
-	SecretCiphertext string
-	OwnerUID         string
+	LeaseGeneration int64
+	// SubscriptionDeliveryRevision captures the parent's send policy at claim time.
+	SubscriptionDeliveryRevision int64
+	LeaseOwner                   string
+	LeaseUntil                   *time.Time
+	NextAttemptAt                time.Time
+	StatusCode                   int
+	ResponseBody                 string
+	ErrorCode                    string
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
+	Endpoint                     string
+	SecretCiphertext             string
+	OwnerUID                     string
 }

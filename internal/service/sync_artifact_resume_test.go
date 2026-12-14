@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -19,6 +20,19 @@ type artifactRecoveryFixture struct {
 	metadata      *repository.ArtifactMetadata
 	checkpointErr error
 	metadataErr   error
+}
+
+func (s *syncJobService) readExportArtifact(ctx context.Context, job *domain.SyncJob) ([]byte, string, error) {
+	artifact, err := s.prepareExportArtifact(ctx, job, true)
+	if err != nil {
+		return nil, "", err
+	}
+	defer artifact.Close()
+	var plain bytes.Buffer
+	if err := artifact.WriteBody(ctx, &plain); err != nil {
+		return nil, "", err
+	}
+	return plain.Bytes(), artifact.key, nil
 }
 
 func (r *artifactRecoveryFixture) CheckpointArtifact(_ context.Context, input repository.ArtifactCheckpoint) error {
@@ -84,6 +98,38 @@ func TestExportRecoveryUsesOriginalCheckpointAfterLostPutResponse(t *testing.T) 
 	if store.puts != 1 || account.sourcePages != 1 || result.Result["_storage_key"] != key ||
 		result.Result["expires_at"] != expiry || result.Result["manifest_digest"] != digest {
 		t.Fatal("recovery regenerated content, key, TTL or digest")
+	}
+}
+
+func TestAuditExportRecoveryRestoresPrivateContinuationFromCheckpoint(t *testing.T) {
+	svc, job, repo, store, _ := recoverableExportFixture(t)
+	job.JobType = domain.SyncJobAuditExport
+	now := time.Now().UTC()
+	const cursor = "fixture-original-continuation"
+	manifest := map[string]any{
+		"schema_version": 1, "type": "audit_export", "job_id": job.ID.String(), "tenant_id": job.TenantID,
+		"account_id": job.AccountID.String(), "generated_at": now, "event_count": 1, "events": []any{"event"},
+		"truncated": true, "continuation_job_id": job.ID.String(), auditExportContinuationCursorKey: cursor,
+	}
+	manifest["manifest_digest"] = auditExportDigest(manifest)
+	written, err := svc.writeAuditExportArtifact(t.Context(), job, manifest, now)
+	if err != nil || written.Status != domain.SyncJobCompleted {
+		t.Fatalf("write = %+v/%v", written, err)
+	}
+	crashed := *written
+	crashed.Status, crashed.Result = domain.SyncJobUnknown, nil
+	crashed.LeaseOwner, crashed.LeaseKind = idgen.NewID().String(), "reconcile"
+	repo.SeedJob(&crashed)
+	recovered, err := svc.recoverExportArtifact(t.Context(), &crashed)
+	if err != nil || recovered.Status != domain.SyncJobCompleted || store.puts != 1 {
+		t.Fatalf("recovery = %+v/%v after %d puts", recovered, err, store.puts)
+	}
+	if actual, ok := auditExportContinuationCursor(recovered); !ok || actual != cursor {
+		t.Fatalf("recovery lost original private continuation: %q", actual)
+	}
+	plain, _, err := svc.readExportArtifact(t.Context(), recovered)
+	if err != nil || bytes.Contains(plain, []byte(cursor)) {
+		t.Fatalf("download exposed the internal continuation or failed: %v", err)
 	}
 }
 

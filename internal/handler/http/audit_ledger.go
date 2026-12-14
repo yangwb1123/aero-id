@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -106,7 +107,11 @@ func (h *AuditLedgerHandler) Verify(c *gin.Context) {
 		return
 	}
 	if err := h.audit.VerifyChain(c.Request.Context(), source, partition); err != nil {
-		httpx.WriteError(c, apperr.Conflict("audit.chain_invalid", "audit chain verification failed").Wrap(err))
+		var appErr *apperr.AppError
+		if !errors.As(err, &appErr) {
+			err = apperr.Conflict("audit.chain_invalid", "audit chain verification failed").Wrap(err)
+		}
+		httpx.WriteError(c, err)
 		return
 	}
 	httpx.OK(c, gin.H{"source": source, "partition": partition, "verified": true})

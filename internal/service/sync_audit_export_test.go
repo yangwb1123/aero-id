@@ -339,9 +339,19 @@ func TestAuditExport_DownloadExpiryAcceptsTimeValueAndFailsClosed(t *testing.T) 
 	completed := &domain.SyncJob{ID: job.ID, TenantID: job.TenantID, ActorUID: job.ActorUID,
 		JobType: job.JobType, Status: result.Status, Result: result.Result}
 	svc.repo.(*minimalSyncJobRepo).SeedJob(completed)
-	if _, err := svc.DownloadExport(auditExportContext(), job.ID, false); err != nil {
+	if opened, err := svc.OpenExportDownloadWithLimit(auditExportContext(), job.ID, true, 1); opened != nil ||
+		requireAppError(t, err).Code != "export.download_limit_exceeded" {
+		t.Fatalf("limited one-time V1 read = %+v/%v", opened, err)
+	}
+	plain, err := svc.DownloadExport(auditExportContext(), job.ID, false)
+	if err != nil {
 		t.Fatalf("time.Time expiry should be accepted: %v", err)
 	}
+	opened, err := svc.OpenExportDownloadWithLimit(auditExportContext(), job.ID, false, int64(len(plain)))
+	if err != nil || opened.ContentLength() != int64(len(plain)) {
+		t.Fatalf("V1 download did not accept the exact wire size: %v", err)
+	}
+	_ = opened.Close()
 
 	result.Result["expires_at"] = time.Now().UTC().Add(-time.Hour)
 	if _, err := svc.DownloadExport(auditExportContext(), job.ID, false); err == nil {

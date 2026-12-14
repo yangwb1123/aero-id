@@ -1,5 +1,8 @@
-app:    { name: aero-id, env: dev, version: 0.1.0 }
-account: { issuer: snaplink, region: local, home_region_version: v1, regions: [local] }
+app:    { name: aero-id, env: dev, version: 0.1.0, node_role: combined }
+# Enable sync_projection_visibility after applying migration 000076 in this cell.
+account: { issuer: snaplink, region: local, home_region_version: v1, regions: [local], sync_projection_visibility: false }
+# Optional account.dataset_freshness_budgets maps exact dataset IDs to
+# durations from 1s through 24h, e.g. {"aero-im.workspaces": 2m}.
 sources:
   snaplink:
     endpoint: ""               # published summary/control endpoint; empty disables the connector
@@ -29,6 +32,7 @@ sources:
     max_body_bytes: 1048576
     max_concurrency: 32
     query_max_concurrency: 0     # 0 = partitioned max_concurrency fallback; reserves the interactive read pool
+    background_query_max_concurrency: 0 # Optional split of the query pool. Positive values must leave a foreground slot.
     command_max_concurrency: 0   # 0 = partitioned max_concurrency fallback; isolated from reads
     health_max_concurrency: 0    # 0 = partitioned max_concurrency fallback; isolated from reads/commands
     max_attempts: 3
@@ -60,6 +64,7 @@ sources:
     max_body_bytes: 1048576
     max_concurrency: 32
     query_max_concurrency: 0     # 0 = partitioned max_concurrency fallback; reserves the interactive read pool
+    background_query_max_concurrency: 0
     command_max_concurrency: 0   # 0 = partitioned max_concurrency fallback; isolated from reads
     health_max_concurrency: 0    # 0 = partitioned max_concurrency fallback; isolated from reads/commands
     max_attempts: 3
@@ -111,6 +116,7 @@ sources:
     max_body_bytes: 1048576
     max_concurrency: 32
     query_max_concurrency: 0     # 0 = partitioned max_concurrency fallback; reserves the interactive read pool
+    background_query_max_concurrency: 0
     command_max_concurrency: 0   # 0 = partitioned max_concurrency fallback; isolated from reads
     health_max_concurrency: 0    # 0 = partitioned max_concurrency fallback; isolated from reads/commands
     max_attempts: 3
@@ -162,6 +168,7 @@ database:
   sslmode: disable
   connect_timeout: 3s       # TCP dial + authentication bound; 0 = no dial bound
   max_open_conns: 50
+  health_max_open_conns: 0   # Optional probe reservation from max_open_conns. Zero uses the normal pool.
   max_idle_conns: 10
   conn_max_lifetime: 1h
   log_level: warn
@@ -282,6 +289,8 @@ callback:
   previous_master_keys: []         # optional comma-separated AERO_ID_CALLBACK_PREVIOUS_MASTER_KEYS during rotation
   secret_envelope_version: 0       # legacy-compatible writes; set 1 only after every reader supports key envelopes
   delivery_paused: false           # pauses registration/delivery/DLQ purge, not audit publications or durable enqueue
+  subscription_delivery_control: false # Enable management after migration 000077 and upgrading all senders.
+  protect_held_dead_letters: false # Preserve callback DLQ rows under exact active tenant holds during automatic purge.
   request_timeout: 5s
   max_response_bytes: 65536
   max_attempts: 8
@@ -293,6 +302,8 @@ export:
   encryption_key: ""          # secret provider/env only; required to enable export artifacts
   max_bytes: 67108864          # 64 MiB plaintext manifest limit
   artifact_ttl: 15m
+  audit_framed_artifacts: false        # opt-in writes after all live readers support framed artifacts
+  ciphertext_spool_directory: ""     # absolute writable local scratch path for framed audit downloads
 storage:
   type: local
   max_upload_bytes: 52428800   # 50 MiB; 0 = unlimited

@@ -117,14 +117,17 @@ const countFields = [
           <p v-if="source.count !== undefined">
             摘要投影条数：{{ source.count }}
           </p>
-          <p v-if="source.complete">{{ source.complete }}</p>
+          <p v-if="source.complete">摘要回应完整性：{{ source.complete }}</p>
           <p v-if="source.drift !== undefined">
             检测到的漂移投影：{{ source.drift }}
           </p>
           <p v-if="source.repaired !== undefined">
-            报告的修复投影：{{ source.repaired }}
+            回执所列修复数（未逐条核验）：{{ source.repaired }}
           </p>
-          <p v-if="source.outcome">{{ source.outcome }}</p>
+          <p v-if="source.outcome">本地应用回执：{{ source.outcome }}</p>
+          <p v-if="source.visibility">
+            当前投影可见性：{{ source.visibility }}
+          </p>
           <p v-if="source.skipped">跳过的数据集：{{ source.skipped }}</p>
           <p v-if="source.skippedInvalid">
             来源报告的跳过范围无法安全映射，不当作完整范围。

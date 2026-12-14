@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -59,25 +60,47 @@ func (r *syncGateRepo) DeferExecutionWithAudit(_ context.Context, input reposito
 	return nil
 }
 func (r *syncGateRepo) SaveSummaryReplay(_ context.Context, input repository.SummaryReplayInput) error {
+	data, digest, err := summaryRequestDigest(input.Request)
+	if err != nil {
+		return err
+	}
+	var request domain.SummaryApplicationRequest
+	if err := json.Unmarshal(data, &request); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.replays = append(r.replays, repository.SummaryReplay{JobID: input.JobID, Source: input.Source, ExecutionAttempt: input.ExecutionAttempt, Request: input.Request, State: "pending"})
+	r.replays = append(r.replays, repository.SummaryReplay{JobID: input.JobID, Source: input.Source,
+		ExecutionAttempt: input.ExecutionAttempt, Request: request, RequestSHA256: digest, State: "pending"})
 	return nil
 }
 func (r *syncGateRepo) ListSummaryReplays(context.Context, domain.ID) ([]repository.SummaryReplay, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]repository.SummaryReplay(nil), r.replays...), nil
+	replays := append([]repository.SummaryReplay(nil), r.replays...)
+	for i := range replays {
+		data, digest, err := summaryRequestDigest(replays[i].Request)
+		if err != nil || digest != replays[i].RequestSHA256 {
+			return nil, repository.ErrSyncReplayStateInvalid
+		}
+		replays[i].Request = domain.SummaryApplicationRequest{}
+		if err := json.Unmarshal(data, &replays[i].Request); err != nil {
+			return nil, err
+		}
+	}
+	return replays, nil
 }
-func (r *syncGateRepo) ResolveSummaryReplay(_ context.Context, _ domain.ID, source string, attempt int, _ string) error {
+func (r *syncGateRepo) ResolveSummaryReplay(_ context.Context, jobID domain.ID, source string, attempt int, digest string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i := range r.replays {
-		if r.replays[i].Source == source && r.replays[i].ExecutionAttempt == attempt {
+		if r.replays[i].JobID == jobID && r.replays[i].Source == source &&
+			r.replays[i].ExecutionAttempt == attempt && r.replays[i].RequestSHA256 == digest {
 			r.replays[i].State = "resolved"
+			return nil
 		}
 	}
-	return nil
+	return repository.ErrSyncReplayStateInvalid
 }
 func (r *syncGateRepo) EnsureEraseOutcomes(_ context.Context, id domain.ID, _ string, inputs []repository.EraseOutcomeInput) error {
 	r.mu.Lock()

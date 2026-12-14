@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/aero/aero-id/internal/config"
 	grpcsrv "github.com/aero/aero-id/internal/handler/grpc"
+	"github.com/aero/aero-id/internal/hub"
 	"github.com/aero/aero-id/internal/sso"
 	"github.com/redis/rueidis"
 )
@@ -28,13 +30,17 @@ type App struct {
 	cfg             *config.Config
 	log             *zap.Logger
 	sqlDB           *sql.DB
+	healthSQLDB     *sql.DB
 	sso             *sso.Client
 	redisClient     rueidis.Client
 	httpServer      *http.Server
 	grpcServer      *grpclib.Server
 	grpcHealth      *grpcsrv.HealthServer
 	httpHealth      interface{ SetReady(bool) }
+	httpLis         net.Listener
 	grpcLis         net.Listener
+	sseHub          *hub.Hub
+	cancelWorkers   context.CancelFunc
 	stopRelay       func()
 	stopGC          func()
 	stopRateLimit   func()
@@ -44,6 +50,7 @@ type App struct {
 	stopOutboxClean func()
 	stopCallbacks   func()
 	drainOperations func()
+	drainSyncJobs   func()
 	stopOperations  func()
 	stopSyncJobs    func()
 	stopQuotaSaga   func()
@@ -51,6 +58,8 @@ type App struct {
 	stopReplication func()
 	stopDegradation func()
 	traceShutdown   func(context.Context) error
+	shutdownOnce    sync.Once
+	closeOnce       sync.Once
 }
 
 // rateLimitDefaults fill in sane values when an operator enables limiting but
@@ -60,8 +69,7 @@ const (
 	defaultRateLimitCleanupEvery = time.Minute
 )
 
-// Run starts both servers and blocks until ctx is cancelled or a server fails,
-// then shuts down gracefully.
+// Run starts the reserved transports and shuts down on cancellation or a server failure.
 func (a *App) Run(ctx context.Context) error {
 	// SSO cold-start warmup: probe the SSO connection before serving real
 	// requests so the circuit breaker starts from a known-good state rather
@@ -75,15 +83,17 @@ func (a *App) Run(ctx context.Context) error {
 	cancel()
 
 	errCh := make(chan error, 2)
+	if a.grpcServer != nil {
+		go func() {
+			a.log.Info("grpc server starting", zap.String("addr", a.grpcLis.Addr().String()))
+			if err := a.grpcServer.Serve(a.grpcLis); err != nil {
+				errCh <- fmt.Errorf("grpc serve: %w", err)
+			}
+		}()
+	}
 	go func() {
-		a.log.Info("grpc server starting", zap.String("addr", a.grpcLis.Addr().String()))
-		if err := a.grpcServer.Serve(a.grpcLis); err != nil {
-			errCh <- fmt.Errorf("grpc serve: %w", err)
-		}
-	}()
-	go func() {
-		a.log.Info("http server starting", zap.String("addr", a.httpServer.Addr))
-		if err := a.httpServer.ListenAndServe(); err != nil && !stderrors.Is(err, http.ErrServerClosed) {
+		a.log.Info("http server starting", zap.String("addr", a.httpLis.Addr().String()))
+		if err := a.httpServer.Serve(a.httpLis); err != nil && !stderrors.Is(err, http.ErrServerClosed) {
 			errCh <- fmt.Errorf("http serve: %w", err)
 		}
 	}()
@@ -92,7 +102,7 @@ func (a *App) Run(ctx context.Context) error {
 	// real requests don't pay the connection-establishment latency on every
 	// dependency. This runs AFTER servers start listening so health checks and
 	// early traffic are not delayed.
-	a.warmup(context.Background())
+	a.warmup(ctx)
 
 	select {
 	case <-ctx.Done():
@@ -107,11 +117,48 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) shutdown() {
-	// Fence operation writers and mark both transports unready before stopping
-	// workers. In-flight source calls receive cancellation, while their durable
-	// finalization uses an independent persistence context.
+	a.shutdownOnce.Do(func() {
+		a.beginShutdown()
+		for _, stop := range []func(){
+			a.stopRelay, a.stopGC, a.stopRateLimit, a.stopIdemClean,
+			a.stopAuditClean, a.stopNotifClean, a.stopOutboxClean, a.stopCallbacks,
+			a.stopOperations, a.stopSyncJobs, a.stopQuotaSaga, a.stopEventBus,
+			a.stopReplication, a.stopDegradation,
+		} {
+			if stop != nil {
+				stop()
+			}
+		}
+		shCtx, cancel := context.WithTimeout(context.Background(), a.cfg.Server.HTTP.ShutdownTimeout)
+		defer cancel()
+		a.shutdownHTTP(shCtx)
+		if a.grpcServer != nil {
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				a.grpcServer.GracefulStop()
+			}()
+			select {
+			case <-done:
+			case <-shCtx.Done():
+				// Stop active streams without joining a handler that ignores cancellation.
+				go a.grpcServer.Stop()
+			}
+		}
+		if a.traceShutdown != nil {
+			if err := a.traceShutdown(shCtx); err != nil {
+				a.log.Error("tracer shutdown error", zap.Error(err))
+			}
+		}
+	})
+}
+
+func (a *App) beginShutdown() {
 	if a.drainOperations != nil {
 		a.drainOperations()
+	}
+	if a.drainSyncJobs != nil {
+		a.drainSyncJobs()
 	}
 	if a.httpHealth != nil {
 		a.httpHealth.SetReady(false)
@@ -119,70 +166,49 @@ func (a *App) shutdown() {
 	if a.grpcHealth != nil {
 		a.grpcHealth.SetServing(false)
 	}
-	if a.stopRelay != nil {
-		a.stopRelay()
+	if a.cancelWorkers != nil {
+		a.cancelWorkers()
 	}
-	if a.stopGC != nil {
-		a.stopGC()
+	if a.sseHub != nil {
+		a.sseHub.Close()
 	}
-	if a.stopRateLimit != nil {
-		a.stopRateLimit()
+}
+
+func (a *App) shutdownHTTP(ctx context.Context) {
+	if a.httpServer == nil {
+		return
 	}
-	if a.stopIdemClean != nil {
-		a.stopIdemClean()
-	}
-	if a.stopAuditClean != nil {
-		a.stopAuditClean()
-	}
-	if a.stopNotifClean != nil {
-		a.stopNotifClean()
-	}
-	if a.stopOutboxClean != nil {
-		a.stopOutboxClean()
-	}
-	if a.stopCallbacks != nil {
-		a.stopCallbacks()
-	}
-	if a.stopOperations != nil {
-		a.stopOperations()
-	}
-	if a.stopSyncJobs != nil {
-		a.stopSyncJobs()
-	}
-	if a.stopQuotaSaga != nil {
-		a.stopQuotaSaga()
-	}
-	if a.stopEventBus != nil {
-		a.stopEventBus()
-	}
-	if a.stopReplication != nil {
-		a.stopReplication()
-	}
-	if a.stopDegradation != nil {
-		a.stopDegradation()
-	}
-	shCtx, cancel := context.WithTimeout(context.Background(), a.cfg.Server.HTTP.ShutdownTimeout)
-	defer cancel()
-	if err := a.httpServer.Shutdown(shCtx); err != nil {
+	if err := a.httpServer.Shutdown(ctx); err != nil {
 		a.log.Error("http shutdown error", zap.Error(err))
-	}
-	a.grpcServer.GracefulStop()
-	if a.traceShutdown != nil {
-		if err := a.traceShutdown(shCtx); err != nil {
-			a.log.Error("tracer shutdown error", zap.Error(err))
+		if stderrors.Is(err, context.DeadlineExceeded) {
+			if closeErr := a.httpServer.Close(); closeErr != nil {
+				a.log.Error("http force close error", zap.Error(closeErr))
+			}
 		}
 	}
 }
 
-// Close releases long-lived resources. Safe to call after Run returns.
+// Close stops the application and releases its long-lived resources.
 func (a *App) Close() {
-	if a.sso != nil {
-		a.sso.Close()
-	}
-	if a.redisClient != nil {
-		a.redisClient.Close()
-	}
-	if a.sqlDB != nil {
-		_ = a.sqlDB.Close()
-	}
+	a.shutdown()
+	a.closeOnce.Do(func() {
+		if a.httpLis != nil {
+			_ = a.httpLis.Close()
+		}
+		if a.grpcLis != nil {
+			_ = a.grpcLis.Close()
+		}
+		if a.sso != nil {
+			a.sso.Close()
+		}
+		if a.redisClient != nil {
+			a.redisClient.Close()
+		}
+		if a.healthSQLDB != nil {
+			_ = a.healthSQLDB.Close()
+		}
+		if a.sqlDB != nil {
+			_ = a.sqlDB.Close()
+		}
+	})
 }

@@ -35,5 +35,8 @@ func run(configPath string) error {
 	if err := app.PreflightControlPlaneAuthentication(cfg); err != nil {
 		return err
 	}
+	if err := app.PreflightAuditExportFraming(cfg); err != nil {
+		return err
+	}
 	return app.PreflightAeroIMTargetAssertion(cfg)
 }

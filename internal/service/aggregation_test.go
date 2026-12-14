@@ -76,7 +76,7 @@ func TestAggregationRefreshMarksIncompleteSummaryPartial(t *testing.T) {
 		Snapshots: []*domain.AccountSnapshot{{Dataset: domain.AccountDataset("aero-vault.buckets")}},
 	}
 	service.refreshSource(context.Background(), account, connector.SourceAeroVault,
-		aggregationConnectorFixture{summary: summary}, []domain.AccountDataset{"aero-vault.buckets"}, result, &sync.Mutex{})
+		aggregationConnectorFixture{summary: summary}, []domain.AccountDataset{"aero-vault.buckets"}, domain.ConsistencyStrong, result, &sync.Mutex{})
 
 	if got := result.SourceErrors[string(connector.SourceAeroVault)]; got != "source.summary_incomplete" {
 		t.Fatalf("source error = %q, want source.summary_incomplete", got)
@@ -98,7 +98,7 @@ func TestAggregationRefreshLeavesCompleteSummaryHealthy(t *testing.T) {
 	result := &domain.AggregateOverview{SourceErrors: map[string]string{}}
 	service.refreshSource(context.Background(), account, connector.SourceAeroVault,
 		aggregationConnectorFixture{summary: &connector.Summary{Source: connector.SourceAeroVault, Complete: true}},
-		[]domain.AccountDataset{"aero-vault.buckets"}, result, &sync.Mutex{})
+		[]domain.AccountDataset{"aero-vault.buckets"}, domain.ConsistencyStrong, result, &sync.Mutex{})
 	if len(result.SourceErrors) != 0 {
 		t.Fatalf("complete summary produced source errors: %v", result.SourceErrors)
 	}
@@ -174,6 +174,20 @@ func TestAggregationListMeActivityRejectsInvalidCursor(t *testing.T) {
 	var appErr *apperr.AppError
 	if !errors.As(err, &appErr) || appErr.Code != "activity.invalid_cursor" {
 		t.Fatalf("error = %v, want activity.invalid_cursor", err)
+	}
+}
+
+func TestAggregationActivityContinuationRejectsSourceRefresh(t *testing.T) {
+	for _, mode := range []domain.ConsistencyMode{domain.ConsistencyBounded, domain.ConsistencyStrong} {
+		t.Run(string(mode), func(t *testing.T) {
+			// Reject before reading the account or consulting a source.
+			svc := &aggregationService{}
+			page, err := svc.ListMeActivity(t.Context(), AggregationInput{Consistency: mode}, domain.Page{Cursor: "event-1"})
+			var appErr *apperr.AppError
+			if page != nil || !errors.As(err, &appErr) || appErr.Code != "activity.invalid_consistency" || appErr.HTTP != 400 {
+				t.Fatalf("page=%+v error=%v, want activity.invalid_consistency/400", page, err)
+			}
+		})
 	}
 }
 

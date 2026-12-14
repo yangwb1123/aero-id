@@ -123,7 +123,12 @@ describe("readable task and export outcomes via the original JobDetails GET", ()
     expect(text).toContain("部分完成");
     expect(text).toContain("Vault 用量");
     expect(text).toContain("IM 工作空间");
-    expect(text).toContain("已应用摘要");
+    expect(text).toContain("已收到来源摘要");
+    expect(text).toContain("摘要回应完整性：所请求摘要已报告完整");
+    expect(text).toContain("本地应用回执：本次结果未报告");
+    expect(text).toContain(
+      "当前投影可见性：本次结果在当前投影中的可见性未核验",
+    );
     expect(text).toContain("摘要投影条数：1");
     expect(text).toContain("来源不可用");
     expect(text).toContain("source.http_503");
@@ -271,7 +276,7 @@ describe("readable task and export outcomes via the original JobDetails GET", ()
     expect(item.requests.at(-1)).toEqual({
       method: "GET",
       path: `/v1/sync/jobs/${testReceiptID}/export/download`,
-      query: "?one_time=true",
+      query: "?one_time=true&max_bytes=67108864",
     });
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(summary(item.root).textContent).toContain("本页已接收一次性下载");

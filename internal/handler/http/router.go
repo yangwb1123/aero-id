@@ -24,6 +24,7 @@ type Routes struct {
 	Auth                 *gin.RouterGroup // legacy-compatible /v1 authentication
 	InternalAuth         *gin.RouterGroup // legacy-compatible root authentication
 	ControlPlane         *gin.RouterGroup // claims-capable /v1 authentication
+	ControlPlaneTasks    *gin.RouterGroup // claims-capable /v1 tasks with writer epoch metadata
 	InternalControlPlane *gin.RouterGroup // claims-capable root authentication
 	Public               *gin.RouterGroup // anonymous, e.g. signature-verified file downloads
 }
@@ -84,6 +85,7 @@ func NewRouter(
 		Auth:                 e.Group("/v1", authenticatedMiddleware(cfg, validator)...),
 		InternalAuth:         e.Group("", authenticatedMiddleware(cfg, validator)...),
 		ControlPlane:         e.Group("/v1", controlPlaneMiddleware(cfg, validator)...),
+		ControlPlaneTasks:    e.Group("/v1", controlPlaneTaskMiddleware(cfg, validator)...),
 		InternalControlPlane: e.Group("", controlPlaneMiddleware(cfg, validator)...),
 	}
 	for _, r := range registrars {
@@ -98,6 +100,14 @@ func authenticatedMiddleware(cfg RouterConfig, validator middleware.TokenValidat
 
 func controlPlaneMiddleware(cfg RouterConfig, validator middleware.TokenValidator) []gin.HandlerFunc {
 	return authMiddlewareChain(cfg, middleware.ControlPlaneAuth(validator), false)
+}
+
+func controlPlaneTaskMiddleware(cfg RouterConfig, validator middleware.TokenValidator) []gin.HandlerFunc {
+	result := controlPlaneMiddleware(cfg, validator)
+	if cfg.RegionEpoch != nil {
+		result = append(result, cfg.RegionEpoch.Middleware())
+	}
+	return result
 }
 
 func authMiddlewareChain(cfg RouterConfig, auth gin.HandlerFunc, legacy bool) []gin.HandlerFunc {

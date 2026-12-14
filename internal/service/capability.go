@@ -17,11 +17,14 @@ type CapabilityService interface {
 // CapabilityConfig contains only validated, non-secret runtime enablement facts.
 // It intentionally has no source URLs, credentials, arbitrary policy or paths.
 type CapabilityConfig struct {
-	LocalRegion          string
-	ExportEnabled        bool
-	CallbacksEnabled     bool
-	Sources              map[string]SourceCapabilityConfig
-	AuthorizationTimeout time.Duration
+	LocalRegion                         string
+	ExportEnabled                       bool
+	CallbacksEnabled                    bool
+	CallbackSubscriptionDeliveryControl bool
+	SyncProjectionVisibility            bool
+	Sources                             map[string]SourceCapabilityConfig
+	AuthorizationTimeout                time.Duration
+	FreshnessBudgets                    DatasetFreshnessBudgets
 }
 
 type SourceCapabilityConfig struct {

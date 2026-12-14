@@ -80,12 +80,13 @@ export async function runOperationCreationScenarios({
     await summary.waitFor();
   }
   async function confirm(value = "确认") {
-    await page
-      .getByRole("textbox", {
-        name: value === "确认" ? "输入“确认”继续" : "输入目标账户 ID 确认",
-        exact: true,
-      })
-      .fill(value);
+    const confirmation = page.getByRole("textbox", {
+      name: value === "确认" ? "输入“确认”继续" : "输入目标账户 ID 确认",
+      exact: true,
+    });
+    await confirmation.click();
+    await confirmation.fill(value);
+    assert.equal(await confirmation.inputValue(), value);
     await page
       .getByRole("button", {
         name: "确认创建任务 / Operation 回执",

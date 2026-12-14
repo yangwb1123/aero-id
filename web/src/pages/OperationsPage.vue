@@ -9,6 +9,7 @@ import PagedRecordTable from "../components/PagedRecordTable.vue";
 import PageError from "../components/PageError.vue";
 import PageHeader from "../components/PageHeader.vue";
 import PageLoading from "../components/PageLoading.vue";
+import TaskExceptions from "../components/TaskExceptions.vue";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { operationID } from "../components/operationHelpers";
 import { taskHref } from "../router";
@@ -98,6 +99,7 @@ const hasUnknown = computed(
     >
       无法校验来源 dataset allow-list；请稍后重试后再创建 Operation。
     </IrisAlert>
+    <TaskExceptions :client="client" kind="operation" @open="openOperation" />
     <IrisCard variant="outline">
       <div
         class="operations-list-table"

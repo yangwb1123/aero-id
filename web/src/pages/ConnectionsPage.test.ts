@@ -3,6 +3,7 @@ import { AeroIdClient } from "../api/aeroId";
 import ConnectionsPage from "./ConnectionsPage.vue";
 import {
   commandButton,
+  commandTestReport,
   flushCommandUI,
   mountCommandTest,
   unmountCommandTests,
@@ -103,6 +104,108 @@ function mountFlow(
 }
 
 describe("readable source and membership references", () => {
+  it("counts each source dataset state using only confirmed fields from the scoped report", async () => {
+    const flow = mountFlow();
+    const report = commandTestReport();
+    const vault = report.datasets.find((item) => item.source === "aero-vault")!;
+    report.datasets = [
+      { ...vault, enabled: false, status: "fresh", fresh: true },
+      {
+        ...vault,
+        name: "aero-vault.buckets",
+        authorization: "unknown",
+        status: "stale",
+      },
+      { ...vault, name: "aero-vault.tenants", source: "aero-im" },
+    ];
+    flow.report.value = { ...report, partial: true };
+    await flushCommandUI();
+
+    const summary = flow.root.querySelector(
+      '[data-source-status="aero-vault"]',
+    )!;
+    expect(summary.textContent).toContain("报告 2 / 3 项，1 项未报告");
+    const values = [...summary.querySelectorAll("dd")].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(values).toEqual([
+      "2 / 2 项已确认",
+      "1 / 2 项已确认",
+      "1 / 1 项已确认 · 1 项状态未知",
+      "1 / 2 项已确认",
+    ]);
+    expect(
+      flow.root.querySelector('[data-source-status="aero-im"]')?.textContent,
+    ).toContain("本次报告未提供此来源的数据集状态");
+    expect(flow.root.textContent).toContain("能力报告包含未确认项");
+    expect(flow.requests.map((item) => item.path)).toEqual([
+      "/v1/me/sources",
+      "/v1/me/memberships",
+    ]);
+  });
+
+  it("distinguishes unknown projection and eligibility from an explicit zero", async () => {
+    const flow = mountFlow();
+    const report = commandTestReport();
+    report.datasets = report.datasets.map((item) => ({
+      ...item,
+      enabled: false,
+      authorization: "denied",
+      reason_code: "capability.projection_unknown",
+    }));
+    flow.report.value = report;
+    await flushCommandUI();
+
+    const summary = flow.root.querySelector('[data-source-status="snaplink"]')!;
+    expect(
+      [...summary.querySelectorAll("dd")].map((item) =>
+        item.textContent?.trim(),
+      ),
+    ).toEqual([
+      "1 / 1 项已确认",
+      "0 / 1 项已确认",
+      "0 / 1 项已确认",
+      "未确认 · 1 项状态未知",
+    ]);
+    flow.report.value = undefined;
+    await flushCommandUI();
+    expect(flow.root.textContent).toContain("当前能力报告不可用");
+    expect(
+      flow.root.querySelector('[data-source-status="snaplink"]'),
+    ).toBeNull();
+    expect(flow.requests).toHaveLength(2);
+  });
+
+  it("does not show source counts with global-only or unavailable self-read eligibility", async () => {
+    const flow = mountFlow();
+    const report = commandTestReport();
+    for (const feature of report.capabilities) {
+      if (feature.name === "account.self.read")
+        feature.authorization_scope = "global";
+    }
+    flow.report.value = report;
+    await flushCommandUI();
+    expect(flow.root.textContent).toContain("当前能力报告不可用");
+    expect(flow.root.querySelector("[data-source-status]")).toBeNull();
+
+    flow.report.value = {
+      ...report,
+      capabilities: report.capabilities.map((feature) =>
+        feature.name === "account.self.read"
+          ? {
+              ...feature,
+              authorization_scope: "self",
+              available: false,
+              reason_code: "account.erased",
+            }
+          : feature,
+      ),
+    };
+    await flushCommandUI();
+    expect(flow.root.querySelector("[data-source-status]")).toBeNull();
+    expect(flow.requests).toHaveLength(2);
+  });
+
   it("opens the original source scope without another request, returns, then reads the independent membership scope", async () => {
     const { root, requests } = mountFlow();
     await flushCommandUI();

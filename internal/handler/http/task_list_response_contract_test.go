@@ -65,7 +65,7 @@ func assertTaskListHTTPContract(t *testing.T, family, shape string) {
 		operations.next, jobs.next = "opaque:next/1", "opaque:next/1"
 	}
 	engine := gin.New()
-	routes := httpapi.Routes{Auth: engine.Group("/v1")}
+	routes := httpapi.Routes{ControlPlaneTasks: engine.Group("/v1")}
 	httpapi.NewOperationHandler(operations).RegisterRoutes(routes)
 	httpapi.NewSyncJobHandler(jobs, nil).RegisterRoutes(routes)
 	path, field, next := "/v1/operations", "operation_id", operations.next

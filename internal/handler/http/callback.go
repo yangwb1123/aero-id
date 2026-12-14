@@ -33,6 +33,9 @@ func (h *CallbackHandler) RegisterRoutes(r Routes) {
 	group.POST("", h.Create)
 	group.DELETE("/:id", h.Delete)
 	group.POST("/deliveries/:id/replay", h.Replay)
+	if r.ControlPlane != nil {
+		r.ControlPlane.GET("/admin/callback-deliveries/dead-letters", h.ListDeadLetterDeliveries)
+	}
 }
 
 func (h *CallbackHandler) List(c *gin.Context) {

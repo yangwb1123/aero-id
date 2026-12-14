@@ -37,17 +37,12 @@ import PageError from "./components/PageError.vue";
 import AsyncPageStatus from "./components/AsyncPageStatus.vue";
 import ActivityPage from "./pages/ActivityPage.vue";
 import AdminAccountsPage from "./pages/AdminAccountsPage.vue";
-import AdminGovernancePage from "./pages/AdminGovernancePage.vue";
-import AuditPage from "./pages/AuditPage.vue";
-import CallbacksPage from "./pages/CallbacksPage.vue";
-import CompliancePage from "./pages/CompliancePage.vue";
 import ConnectionsPage from "./pages/ConnectionsPage.vue";
 import DataPage from "./pages/DataPage.vue";
 import JobsPage from "./pages/JobsPage.vue";
 import MigrationPage from "./pages/MigrationPage.vue";
 import OverviewPage from "./pages/OverviewPage.vue";
 import ProfilePage from "./pages/ProfilePage.vue";
-import ReplaysPage from "./pages/ReplaysPage.vue";
 import ResourcesPage from "./pages/ResourcesPage.vue";
 import ServiceLinksPage from "./pages/ServiceLinksPage.vue";
 
@@ -161,6 +156,12 @@ const tenantLabel = computed(() =>
   String(context.data?.account?.tenant_id ?? "账户上下文加载中"),
 );
 onBeforeUnmount(() => client.cancelPendingReads());
+const asyncPageOptions = {
+  loadingComponent: AsyncPageStatus,
+  errorComponent: AsyncPageStatus,
+  delay: 0,
+  timeout: 15_000,
+};
 const pageMap = {
   overview: OverviewPage,
   profile: ProfilePage,
@@ -170,19 +171,31 @@ const pageMap = {
   activity: ActivityPage,
   jobs: JobsPage,
   operations: defineAsyncComponent({
+    ...asyncPageOptions,
     loader: () => import("./pages/OperationsPage.vue"),
-    loadingComponent: AsyncPageStatus,
-    errorComponent: AsyncPageStatus,
-    delay: 0,
-    timeout: 15_000,
   }),
   "admin-accounts": AdminAccountsPage,
-  "admin-governance": AdminGovernancePage,
+  "admin-governance": defineAsyncComponent({
+    ...asyncPageOptions,
+    loader: () => import("./pages/AdminGovernancePage.vue"),
+  }),
   migration: MigrationPage,
-  audit: AuditPage,
-  compliance: CompliancePage,
-  callbacks: CallbacksPage,
-  replays: ReplaysPage,
+  audit: defineAsyncComponent({
+    ...asyncPageOptions,
+    loader: () => import("./pages/AuditPage.vue"),
+  }),
+  compliance: defineAsyncComponent({
+    ...asyncPageOptions,
+    loader: () => import("./pages/CompliancePage.vue"),
+  }),
+  callbacks: defineAsyncComponent({
+    ...asyncPageOptions,
+    loader: () => import("./pages/CallbacksPage.vue"),
+  }),
+  replays: defineAsyncComponent({
+    ...asyncPageOptions,
+    loader: () => import("./pages/ReplaysPage.vue"),
+  }),
   services: ServiceLinksPage,
 };
 const pageComponent = computed(

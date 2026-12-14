@@ -65,16 +65,47 @@ type workerBundle struct {
 	cutoverFacadeSvc service.LegacyCutoverService
 }
 
-// buildWorkers constructs the shared state (Redis, edge/distributed rate
-// limiting, idempotency store), the OPT-IN TTL cleaners, the degradation
-// state manager, the health handler, and the audit compliance services
-// (extracted from new.go so the composition root stays under the file-size
-// gate). The audit TTL cleaner (C-6) is deliberately NOT here: it stays in
-// new.go, pinned by check-composition-root.
+// buildWorkers builds API request state and retention cleaners for their
+// respective node roles. Health and dependency probes run on every role.
+// The hold-aware audit TTL cleaner stays in new.go (C-6).
 func buildWorkers(deps workerDependencies) (workerBundle, error) {
-	// Redis client for shared state (idempotency store, SSO cache, leader election,
-	// rate limiter back-end, etc.). OPT-IN: when redis.endpoint is empty every Redis
-	// feature falls back to its GORM / in-memory alternative.
+	var workers workerBundle
+	if servesBusinessAPI(deps.cfg) {
+		var err error
+		workers, err = buildAPIRequestState(deps)
+		if err != nil {
+			return workerBundle{}, err
+		}
+	}
+	if runsControlPlaneWorkers(deps.cfg) {
+		retention := deps.cfg.DataRetention
+		if retention.NotificationCleanInterval > 0 && retention.NotificationRetention > 0 {
+			workers.stopNotifClean = repository.RunNotificationCleaner(
+				deps.notifRepo, deps.log, retention.NotificationRetention,
+				retention.NotificationUnreadRetention, retention.NotificationCleanInterval,
+			)
+		}
+		if retention.OutboxCleanInterval > 0 && retention.OutboxDeadLetterRetention > 0 {
+			workers.stopOutboxClean = buildOutboxCleaner(deps.cfg, deps.log, deps.outboxRepo)
+		}
+	}
+
+	degradationState := middleware.NewDegradationState()
+	degradationState.SetProber(middleware.DepDB, deps.sqlDB.PingContext)
+	if deps.ssoClient != nil {
+		degradationState.SetProber(middleware.DepSSO, deps.ssoClient.HealthCheck)
+	}
+	workers.degradationState = degradationState
+	workers.stopDegradation = degradationState.StartProbing(context.Background(), 30*time.Second, 3, 2)
+	workers.health = buildHealthHandler(deps.cfg, deps.sqlDB, deps.ssoClient, deps.billingRuntime.probe)
+	workers.holdSvc, workers.anchorSvc, workers.cutoverFacadeSvc = buildAuditComplianceServices(
+		deps.gdb, deps.auditLedger, deps.auditLedgerRepo, deps.store, deps.holdRepo)
+	assertComplianceAuditWiring(workers.holdSvc, workers.anchorSvc, deps.cutoverSvc, workers.cutoverFacadeSvc)
+	return workers, nil
+}
+
+func buildAPIRequestState(deps workerDependencies) (workerBundle, error) {
+	// Redis is optional for request idempotency and distributed rate limits.
 	redisClient, err := redislib.NewClient(&deps.cfg.Redis)
 	if err != nil {
 		return workerBundle{}, fmt.Errorf("redis client: %w", err)
@@ -107,8 +138,6 @@ func buildWorkers(deps workerDependencies) (workerBundle, error) {
 	}
 	distributedRateLimiter := buildDistributedRateLimiter(deps.cfg, redisClient, deps.log)
 
-	// HTTP transport. Readiness probes the DB (critical) and SSO (criticality is
-	// configurable so an SSO-less dev stack stays "ready" rather than 503-ing).
 	// Idempotency store: use Redis when available, fall back to GORM.
 	var idemStore idempotency.Store
 	var stopIdemClean func()
@@ -123,48 +152,9 @@ func buildWorkers(deps workerDependencies) (workerBundle, error) {
 		deps.log.Info("idempotency store: gorm (no redis configured)")
 	}
 
-	// Notifications TTL cleaner: purges read notifications past retention and
-	// unread notifications past unread retention. OPT-IN.
-	var stopNotifClean func()
-	if deps.cfg.DataRetention.NotificationCleanInterval > 0 && deps.cfg.DataRetention.NotificationRetention > 0 {
-		stopNotifClean = repository.RunNotificationCleaner(
-			deps.notifRepo, deps.log,
-			deps.cfg.DataRetention.NotificationRetention,
-			deps.cfg.DataRetention.NotificationUnreadRetention,
-			deps.cfg.DataRetention.NotificationCleanInterval,
-		)
-	}
-
-	// Outbox events TTL cleaner: purges dead letters and published events past
-	// their respective retentions. OPT-IN.
-	var stopOutboxClean func()
-	if deps.cfg.DataRetention.OutboxCleanInterval > 0 && deps.cfg.DataRetention.OutboxDeadLetterRetention > 0 {
-		stopOutboxClean = buildOutboxCleaner(deps.cfg, deps.log, deps.outboxRepo)
-	}
-
-	// Degradation state manager — tracks upstream dependency health for the
-	// X-Aero-Degraded response header and handler adaptation.
-	// Probes DB and SSO on a 30s interval, marking degraded after 3 consecutive
-	// failures and restored after 2 consecutive successes.
-	degradationState := middleware.NewDegradationState()
-	degradationState.SetProber(middleware.DepDB, deps.sqlDB.PingContext)
-	if deps.ssoClient != nil {
-		degradationState.SetProber(middleware.DepSSO, deps.ssoClient.HealthCheck)
-	}
-	stopDegradation := degradationState.StartProbing(context.Background(), 30*time.Second, 3, 2)
-
-	health := buildHealthHandler(deps.cfg, deps.sqlDB, deps.ssoClient, deps.billingRuntime.probe)
-	holdSvc, anchorSvc, cutoverFacadeSvc := buildAuditComplianceServices(deps.gdb, deps.auditLedger, deps.auditLedgerRepo, deps.store, deps.holdRepo)
-	// Fail-closed wiring: compliance services must not run with a nil audit service.
-	assertComplianceAuditWiring(holdSvc, anchorSvc, deps.cutoverSvc, cutoverFacadeSvc)
-
 	return workerBundle{
 		redisClient: redisClient, idemStore: idemStore,
 		limiter: limiter, distributedLimiter: distributedRateLimiter,
 		stopRateLimit: stopRateLimit, stopIdemClean: stopIdemClean,
-		stopNotifClean: stopNotifClean, stopOutboxClean: stopOutboxClean,
-		stopDegradation: stopDegradation, degradationState: degradationState,
-		health: health, holdSvc: holdSvc, anchorSvc: anchorSvc,
-		cutoverFacadeSvc: cutoverFacadeSvc,
 	}, nil
 }

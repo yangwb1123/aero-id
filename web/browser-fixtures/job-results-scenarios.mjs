@@ -5,6 +5,8 @@ import {
   auditJobID,
   jobRequestID,
   jobArtifact,
+  projectionObservedAt,
+  browserExportLimit,
 } from "./job-results-data.mjs";
 
 export async function runJobResultScenarios({
@@ -43,6 +45,16 @@ export async function runJobResultScenarios({
   const partial = await panel.innerText();
   assert(partial.includes("Vault 用量") && partial.includes("IM 工作空间"));
   assert(partial.includes("摘要投影条数：1") && partial.includes("来源不可用"));
+  const vault = await panel
+    .locator('[data-job-source="aero-vault"]')
+    .innerText();
+  for (const text of [
+    "所请求摘要已报告完整",
+    "本地应用回执",
+    "旧版本摘要已忽略",
+    "本次结果在当前投影中的可见性未核验",
+  ])
+    assert(vault.includes(text));
   assert.equal(
     await page.locator("details[data-job-diagnostics]").getAttribute("open"),
     null,
@@ -105,7 +117,10 @@ export async function runJobResultScenarios({
     true,
   );
   assert.equal(downloadRequests().length, beforeDownload + 1);
-  assert.equal(downloadRequests().at(-1).query, "?one_time=true");
+  assert.deepEqual(
+    Object.fromEntries(new URLSearchParams(downloadRequests().at(-1).query)),
+    { one_time: "true", max_bytes: browserExportLimit },
+  );
   await checkpoint("job-original-one-time-download-received");
 
   await page.getByRole("button", { name: "刷新状态", exact: true }).click();
@@ -302,5 +317,138 @@ export async function runJobResultScenarios({
     ).includes("1,048,576 B"),
   );
   await checkpoint("job-result-to-current-resources");
-  return 17;
+
+  const checkedPath = `/v1/sync/jobs/${syncJobID}/projection-visibility`;
+  const projectionRequests = () =>
+    requests.filter((request) => request.path === checkedPath);
+  const visibility = page.locator("[data-job-projection-visibility]");
+  const checkVisibility = visibility.getByRole("button", {
+    name: "核对当前本地投影",
+    exact: true,
+  });
+  const start = projectionRequests().length;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await load("job-projection-observed", syncJobID);
+  await checkVisibility.waitFor();
+  assert.equal(projectionRequests().length, start);
+  await checkVisibility.focus();
+  await page.keyboard.press("Enter");
+  const observed = visibility.locator(
+    '[data-job-projection-visibility-status="observed"]',
+  );
+  await observed.waitFor();
+  assert.equal(projectionRequests().length, start + 1);
+  assert.equal(projectionRequests().at(-1).method, "GET");
+  assert.equal(
+    await observed.locator("time").getAttribute("datetime"),
+    projectionObservedAt,
+  );
+  for (const [dataset, status] of [
+    ["aero-im.workspaces", "当前缺少本地投影"],
+    ["aero-vault.buckets", "与原写入记录不同"],
+    ["aero-vault.usage", "与原写入记录一致"],
+  ]) {
+    const row = observed.locator(`[data-projection-dataset="${dataset}"]`);
+    assert((await row.innerText()).includes(status));
+  }
+  assert((await panel.innerText()).includes("本地应用回执"));
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  );
+  await checkpoint("job-projection-explicit-observed-mobile");
+  await page.setViewportSize({ width: 1440, height: 1100 });
+
+  await load("job-projection-failure", syncJobID);
+  await checkVisibility.click();
+  const visibilityError = visibility.locator(
+    "[data-job-projection-visibility-error]",
+  );
+  await visibilityError.waitFor();
+  assert(
+    !(await visibilityError.innerText()).includes(
+      "RAW-PROJECTION-ERROR-MUST-NOT-RENDER",
+    ),
+  );
+  assert.equal(await observed.count(), 0);
+  assert.equal(projectionRequests().length, start + 2);
+  setScenario("job-projection-unverified");
+  await checkVisibility.click();
+  await visibility
+    .locator('[data-job-projection-visibility-status="unverified"]')
+    .waitFor();
+  assert.equal(
+    await visibility.locator("[data-projection-dataset]").count(),
+    0,
+  );
+  assert.equal(projectionRequests().length, start + 3);
+  await checkpoint(
+    "job-projection-typed-failure-and-explicit-unverified-retry",
+  );
+
+  for (const scenario of [
+    "job-projection-denied",
+    "job-projection-wrong-scope",
+  ]) {
+    await load(scenario, syncJobID);
+    assert.equal(await checkVisibility.count(), 0);
+    assert.equal(await visibility.count(), 0);
+    assert.equal(projectionRequests().length, start + 3);
+    await checkpoint(scenario);
+  }
+
+  await load("job-export-download-limit");
+  const priorAttempts = downloadRequests().length;
+  const expiry = panel
+    .getByText("制品到期时间", { exact: true })
+    .locator("..")
+    .locator("dd");
+  const originalLimitCaseExpiry = await expiry.innerText();
+  let downloaded = false;
+  const onDownload = () => {
+    downloaded = true;
+  };
+  page.on("download", onDownload);
+  try {
+    const openDownload = page.getByRole("button", {
+      name: "一次性下载",
+      exact: true,
+    });
+    await openDownload.click();
+    await dialog.waitFor();
+    assert.equal(downloadRequests().length, priorAttempts);
+    await dialog
+      .getByRole("button", { name: "确认并下载", exact: true })
+      .click();
+    await dialog
+      .getByText(
+        "导出制品超过浏览器下载上限。此次请求保留原下载指针和到期时间。",
+        { exact: true },
+      )
+      .waitFor();
+    assert(
+      !(await dialog.innerText()).includes(
+        "RAW-EXPORT-SIZE-ERROR-MUST-NOT-RENDER",
+      ),
+    );
+    assert.equal(downloadRequests().length, priorAttempts + 1);
+
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await page.getByRole("button", { name: "刷新状态", exact: true }).click();
+    await expiry.waitFor();
+    assert.equal(await expiry.innerText(), originalLimitCaseExpiry);
+    assert.equal(await openDownload.isEnabled(), true);
+    assert.equal(new URL(page.url()).hash, `#/jobs/${exportJobID}`);
+    assert.equal(
+      await panel.getByText("本页已接收一次性下载", { exact: true }).count(),
+      0,
+    );
+    assert.equal(downloadRequests().length, priorAttempts + 1);
+    assert.equal(downloaded, false);
+    await checkpoint("job-one-time-download-limit-keeps-original-pointer");
+  } finally {
+    page.off("download", onDownload);
+  }
+  return 22;
 }

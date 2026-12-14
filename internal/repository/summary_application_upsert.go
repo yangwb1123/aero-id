@@ -12,21 +12,28 @@ import (
 )
 
 func upsertSummarySnapshotsTx(tx *gorm.DB, request domain.SummaryApplicationRequest,
-	decisions summaryFenceDecisions, appliedAt time.Time) error {
+	decisions summaryFenceDecisions, appliedAt time.Time, refs *[]domain.SummaryMaterializationRef) error {
 	rows := append([]*domain.AccountSnapshot(nil), request.Snapshots...)
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Dataset < rows[j].Dataset })
 	for _, snapshot := range rows {
 		if snapshot == nil || !decisions.canApply(summaryCoverageDataset+string(snapshot.Dataset)) {
 			continue
 		}
-		if err := upsertSnapshotTx(tx, snapshot, appliedAt); err != nil {
+		var ref *domain.SummaryMaterializationRef
+		if refs != nil && containsDataset(request.RequestedDatasets, snapshot.Dataset) {
+			ref = &domain.SummaryMaterializationRef{Dataset: snapshot.Dataset}
+		}
+		if err := upsertSnapshotTx(tx, snapshot, appliedAt, ref); err != nil {
 			return err
+		}
+		if ref != nil && ref.SnapshotID != (domain.ID{}) {
+			*refs = append(*refs, *ref)
 		}
 	}
 	return nil
 }
 
-func upsertSnapshotTx(tx *gorm.DB, snapshot *domain.AccountSnapshot, appliedAt time.Time) error {
+func upsertSnapshotTx(tx *gorm.DB, snapshot *domain.AccountSnapshot, appliedAt time.Time, ref *domain.SummaryMaterializationRef) error {
 	if snapshot.ID == (domain.ID{}) {
 		snapshot.ID = idgen.NewID()
 	}
@@ -38,13 +45,14 @@ func upsertSnapshotTx(tx *gorm.DB, snapshot *domain.AccountSnapshot, appliedAt t
 	}
 	snapshot.UpdatedAt = appliedAt
 	row := snapshotDomainToRow(snapshot)
-	result := tx.Clauses(clause.OnConflict{
+	query := tx.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "account_id"}, {Name: "source"}, {Name: "dataset"}},
 		DoUpdates: clause.AssignmentColumns([]string{
 			"source_region", "status", "version", "generated_at", "last_synced_at", "expires_at", "error_code", "data", "updated_at",
 		}),
 		Where: versionFence("account_snapshots"),
-	}, clause.Returning{}).Create(row)
+	}, clause.Returning{})
+	result := createSummarySnapshotRow(query, row, ref)
 	if result.Error != nil || result.RowsAffected == 0 {
 		return result.Error
 	}

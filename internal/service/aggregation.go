@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/aero/aero-id/internal/connector"
@@ -25,18 +24,19 @@ type AggregationInput struct {
 }
 
 type aggregationService struct {
-	accounts              AccountService
-	authoritativeAccounts connector.AuthoritativeAccountLoader
-	snapshots             repository.SnapshotRepository
-	application           repository.SummaryApplication
-	connectors            map[connector.Source]connector.Connector
+	accounts               AccountService
+	authoritativeAccounts  connector.AuthoritativeAccountLoader
+	snapshots              repository.SnapshotRepository
+	application            repository.SummaryApplication
+	connectors             map[connector.Source]connector.Connector
+	freshness              DatasetFreshnessBudgets
+	boundedRefreshes       boundedSummaryRefreshes
+	boundedRefreshObserver func(source, outcome string)
 }
-
-const defaultAggregationMaxAge = 5 * time.Minute
 
 func NewAggregationService(accounts AccountService, snapshots repository.SnapshotRepository,
 	application repository.SummaryApplication, connectors ...connector.Connector) AggregationService {
-	return newAggregationService(accounts, nil, snapshots, application, connectors...)
+	return NewAggregationServiceWithFreshnessBudgets(accounts, nil, snapshots, application, DatasetFreshnessBudgets{}, connectors...)
 }
 
 // NewAggregationServiceWithAuthoritativeAccounts wires the tenant-scoped
@@ -46,12 +46,12 @@ func NewAggregationService(accounts AccountService, snapshots repository.Snapsho
 func NewAggregationServiceWithAuthoritativeAccounts(accounts AccountService,
 	authoritative connector.AuthoritativeAccountLoader, snapshots repository.SnapshotRepository,
 	application repository.SummaryApplication, connectors ...connector.Connector) AggregationService {
-	return newAggregationService(accounts, authoritative, snapshots, application, connectors...)
+	return NewAggregationServiceWithFreshnessBudgets(accounts, authoritative, snapshots, application, DatasetFreshnessBudgets{}, connectors...)
 }
 
-func newAggregationService(accounts AccountService, authoritative connector.AuthoritativeAccountLoader,
+func NewAggregationServiceWithFreshnessBudgets(accounts AccountService, authoritative connector.AuthoritativeAccountLoader,
 	snapshots repository.SnapshotRepository, application repository.SummaryApplication,
-	connectors ...connector.Connector) AggregationService {
+	budgets DatasetFreshnessBudgets, connectors ...connector.Connector) AggregationService {
 	bySource := make(map[connector.Source]connector.Connector, len(connectors))
 	for _, item := range connectors {
 		if item != nil {
@@ -59,7 +59,7 @@ func newAggregationService(accounts AccountService, authoritative connector.Auth
 		}
 	}
 	return &aggregationService{accounts: accounts, authoritativeAccounts: authoritative,
-		snapshots: snapshots, application: application, connectors: bySource}
+		snapshots: snapshots, application: application, connectors: bySource, freshness: budgets}
 }
 
 func (s *aggregationService) GetMeOverview(ctx context.Context, input AggregationInput) (*domain.AggregateOverview, error) {
@@ -105,9 +105,6 @@ func (s *aggregationService) loadWithDatasets(ctx context.Context, account *doma
 	if mode != domain.ConsistencyEventual && mode != domain.ConsistencyBounded && mode != domain.ConsistencyStrong {
 		return nil, apperr.BadRequest("aggregation.invalid_consistency", "unsupported consistency mode")
 	}
-	if input.MaxAge <= 0 {
-		input.MaxAge = defaultAggregationMaxAge
-	}
 	snapshots, err := s.snapshots.ListSnapshots(ctx, account.ID, datasets)
 	if err != nil {
 		return nil, apperr.Internal("aggregation.snapshot_load_failed", "failed to load account projections").Wrap(err)
@@ -117,107 +114,13 @@ func (s *aggregationService) loadWithDatasets(ctx context.Context, account *doma
 		Consistency: mode, GeneratedAt: time.Now().UTC(), SourceErrors: map[string]string{},
 	}
 	if mode != domain.ConsistencyEventual {
-		s.refresh(ctx, account, datasets, snapshots, input.MaxAge, mode, result)
-		fresh, err := s.snapshots.ListSnapshots(ctx, account.ID, datasets)
-		if err != nil {
-			return nil, apperr.Internal("aggregation.snapshot_reload_failed", "failed to reload account projections").Wrap(err)
+		refresh := s.refresh(ctx, account, datasets, snapshots, input.MaxAge, mode, result)
+		if err := s.reloadAfterRefresh(ctx, result, datasets, refresh); err != nil {
+			return nil, err
 		}
-		result.Snapshots = fresh
 	}
 	result.Partial = s.markFreshness(result, datasets, input.MaxAge)
 	return result, nil
-}
-
-func (s *aggregationService) refresh(ctx context.Context, account *domain.Account,
-	datasets []domain.AccountDataset, snapshots []*domain.AccountSnapshot, maxAge time.Duration,
-	mode domain.ConsistencyMode, result *domain.AggregateOverview) {
-	bySource := snapshotSources(snapshots)
-	var wait sync.WaitGroup
-	var mu sync.Mutex
-	for source, connectorClient := range s.connectors {
-		requested := datasetsForSource(datasets, string(source))
-		if len(requested) == 0 || !needsRefresh(bySource[source], requested, maxAge, mode) {
-			continue
-		}
-		wait.Add(1)
-		go func(source connector.Source, client connector.Connector, requested []domain.AccountDataset) {
-			defer wait.Done()
-			s.refreshSource(ctx, account, source, client, requested, result, &mu)
-		}(source, connectorClient, requested)
-	}
-	wait.Wait()
-}
-
-func (s *aggregationService) refreshSource(ctx context.Context, account *domain.Account, source connector.Source,
-	client connector.Connector, requested []domain.AccountDataset, result *domain.AggregateOverview, mu *sync.Mutex) {
-	if account == nil {
-		s.setSourceError(result, mu, source, "source.target_binding_invalid")
-		return
-	}
-	var (
-		request connector.SummaryRequest
-		err     error
-	)
-	if source == connector.SourceAeroIM || source == connector.SourceAeroVault {
-		if s.authoritativeAccounts == nil {
-			s.setSourceError(result, mu, source, "source.target_binding_unavailable")
-			return
-		}
-		request, err = connector.NewTrustedSummaryRequest(ctx, s.authoritativeAccounts,
-			connector.TrustedSummaryRequestInput{Source: source, TenantID: account.TenantID, AccountID: account.ID,
-				ActorUID: actorFromContext(ctx), RequestID: RequestIDFrom(ctx), Datasets: requested})
-	} else {
-		request, err = compatibilitySummaryRequest(source, account, actorFromContext(ctx), account.TenantID,
-			RequestIDFrom(ctx), "", requested, false)
-	}
-	if err != nil {
-		s.setSourceError(result, mu, source, "source.target_binding_invalid")
-		return
-	}
-	summary, err := client.Summary(ctx, request)
-	if err != nil {
-		s.setSourceError(result, mu, source, sourceErrorCode(err))
-		return
-	}
-	if summary == nil {
-		s.setSourceError(result, mu, source, "source.empty_summary")
-		return
-	}
-	if err := s.persistSummary(ctx, request.AccountID, source, requested, summary); err != nil {
-		s.setSourceError(result, mu, source, "projection.write_failed")
-		return
-	}
-	if !summaryIsComplete(summary) {
-		s.setSourceError(result, mu, source, "source.summary_incomplete")
-	}
-}
-
-func sourceErrorCode(err error) string {
-	if remote, ok := connector.IsRemote(err); ok && remote.Code != "" {
-		return remote.Code
-	}
-	return "source.unavailable"
-}
-
-func (s *aggregationService) setSourceError(result *domain.AggregateOverview, mu *sync.Mutex,
-	source connector.Source, code string) {
-	mu.Lock()
-	defer mu.Unlock()
-	result.SourceErrors[string(source)] = code
-}
-
-func (s *aggregationService) persistSummary(ctx context.Context, accountID domain.ID, source connector.Source,
-	requested []domain.AccountDataset, summary *connector.Summary) error {
-	if s.application == nil {
-		return repository.ErrSummaryApplicationUnavailable
-	}
-	_, err := s.application.ApplySummary(ctx, domain.SummaryApplicationRequest{
-		AccountID: accountID, Source: string(source), SourceRegion: summary.SourceRegion, Version: summary.Version,
-		RequestedDatasets: append([]domain.AccountDataset(nil), requested...), Coverage: summary.Coverage,
-		Complete: summary.Complete, SkippedDatasets: append([]string(nil), summary.SkippedDatasets...),
-		Snapshots: summary.Snapshots, Sources: summary.Sources, Memberships: summary.Memberships,
-	})
-	return err
 }
 
 func normalizeDatasets(values []domain.AccountDataset) ([]domain.AccountDataset, error) {
@@ -277,20 +180,14 @@ func snapshotSources(snapshots []*domain.AccountSnapshot) map[connector.Source][
 	return result
 }
 
-func needsRefresh(snapshots []*domain.AccountSnapshot, requested []domain.AccountDataset, maxAge time.Duration, mode domain.ConsistencyMode) bool {
+func (s *aggregationService) needsRefresh(snapshots []*domain.AccountSnapshot, requested []domain.AccountDataset, now time.Time,
+	maxAge time.Duration, mode domain.ConsistencyMode) bool {
 	if mode == domain.ConsistencyStrong || len(snapshots) == 0 {
 		return true
 	}
-	byDataset := make(map[domain.AccountDataset]*domain.AccountSnapshot, len(snapshots))
-	for _, snapshot := range snapshots {
-		if snapshot != nil {
-			byDataset[snapshot.Dataset] = snapshot
-		}
-	}
-	cutoff := time.Now().UTC().Add(-maxAge)
+	byDataset := snapshotByDataset(snapshots)
 	for _, dataset := range requested {
-		snapshot := byDataset[dataset]
-		if snapshot == nil || snapshot.Status != domain.SnapshotFresh || snapshot.LastSyncedAt == nil || snapshot.LastSyncedAt.Before(cutoff) {
+		if !s.freshness.snapshotFreshWithin(byDataset[dataset], now, maxAge) {
 			return true
 		}
 	}
@@ -308,7 +205,7 @@ func (s *aggregationService) markFreshness(result *domain.AggregateOverview, dat
 			partial = s.markMissingDataset(result, dataset) || partial
 			continue
 		}
-		if snapshot.Status == domain.SnapshotFresh && !snapshotFreshWithin(snapshot, now, maxAge) {
+		if snapshot.Status == domain.SnapshotFresh && !s.freshness.snapshotFreshWithin(snapshot, now, maxAge) {
 			snapshot.Status = domain.SnapshotStale
 		}
 		if snapshot.Status != domain.SnapshotFresh {
@@ -317,16 +214,6 @@ func (s *aggregationService) markFreshness(result *domain.AggregateOverview, dat
 		}
 	}
 	return partial
-}
-
-func snapshotFreshWithin(snapshot *domain.AccountSnapshot, now time.Time, maxAge time.Duration) bool {
-	if snapshot == nil || !snapshot.Fresh(now) || snapshot.LastSyncedAt == nil {
-		return false
-	}
-	if maxAge <= 0 {
-		maxAge = defaultAggregationMaxAge
-	}
-	return !snapshot.LastSyncedAt.Before(now.Add(-maxAge))
 }
 
 func snapshotByDataset(snapshots []*domain.AccountSnapshot) map[domain.AccountDataset]*domain.AccountSnapshot {

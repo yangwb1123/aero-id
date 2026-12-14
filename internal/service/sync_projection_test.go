@@ -123,7 +123,7 @@ func TestPersistSyncSummaryPersistsExactRequestBeforeApplying(t *testing.T) {
 	job := &domain.SyncJob{ID: idgen.NewID(), AccountID: idgen.NewID(), Attempt: 4, LeaseOwner: "worker", ActorUID: "actor", TenantID: "tenant", JobType: domain.SyncJobSync}
 	summary := &connector.Summary{Source: connector.SourceAeroIM, SourceRegion: "local", Version: 9, Complete: true,
 		Coverage: domain.SummaryCoverage{Datasets: []domain.AccountDataset{"aero-im.profile"}, Explicit: true}}
-	if err := svc.persistSyncSummary(t.Context(), job, nil, connector.SourceAeroIM, []domain.AccountDataset{"aero-im.profile"}, summary); err != nil {
+	if _, err := svc.persistSyncSummary(t.Context(), job, nil, connector.SourceAeroIM, []domain.AccountDataset{"aero-im.profile"}, summary); err != nil {
 		t.Fatal(err)
 	}
 	if len(recovery.saved) != 1 || len(application.requests) != 1 {
@@ -140,7 +140,7 @@ func TestPersistSyncSummaryDoesNotCallApplicationWhenReplayPersistenceFails(t *t
 	svc := &syncJobService{repo: recovery, application: application}
 	job := &domain.SyncJob{ID: idgen.NewID(), AccountID: idgen.NewID(), Attempt: 1, LeaseOwner: "worker"}
 	summary := &connector.Summary{Source: connector.SourceAeroIM, Version: 1, Complete: true}
-	if err := svc.persistSyncSummary(t.Context(), job, nil, connector.SourceAeroIM, nil, summary); err == nil {
+	if _, err := svc.persistSyncSummary(t.Context(), job, nil, connector.SourceAeroIM, nil, summary); err == nil {
 		t.Fatal("persistence failure was ignored")
 	}
 	if len(application.requests) != 0 {
@@ -188,7 +188,7 @@ func TestPersistSyncSummary_SkipsSuppressReconcileMarking(t *testing.T) {
 		Version:         5,
 	}
 
-	if err := svc.persistSyncSummary(context.Background(), job, account, connector.SourceAeroVault, vaultDatasets, summary); err != nil {
+	if _, err := svc.persistSyncSummary(context.Background(), job, account, connector.SourceAeroVault, vaultDatasets, summary); err != nil {
 		t.Fatalf("persistSyncSummary: %v", err)
 	}
 	if snapshots.markUnavailableCalls != 0 || accountRepo.markMissingCalls != 0 {
@@ -213,7 +213,7 @@ func TestPersistSyncSummary_GateIsOnCompleteNotOnSkips(t *testing.T) {
 	account := &domain.Account{ID: accountID}
 	summary := &connector.Summary{Source: connector.SourceAeroVault, Complete: false, Version: 5}
 
-	if err := svc.persistSyncSummary(context.Background(), job, account, connector.SourceAeroVault, vaultDatasets, summary); err != nil {
+	if _, err := svc.persistSyncSummary(context.Background(), job, account, connector.SourceAeroVault, vaultDatasets, summary); err != nil {
 		t.Fatalf("persistSyncSummary: %v", err)
 	}
 	if snapshots.markUnavailableCalls != 0 || accountRepo.markMissingCalls != 0 {
@@ -243,7 +243,7 @@ func TestPersistSyncSummary_CompleteSummaryRunsReconcileMarking(t *testing.T) {
 		},
 	}
 
-	if err := svc.persistSyncSummary(context.Background(), job, account, connector.SourceAeroVault, vaultDatasets, summary); err != nil {
+	if _, err := svc.persistSyncSummary(context.Background(), job, account, connector.SourceAeroVault, vaultDatasets, summary); err != nil {
 		t.Fatalf("persistSyncSummary: %v", err)
 	}
 	if snapshots.markUnavailableCalls != 0 || accountRepo.markMissingCalls != 0 {

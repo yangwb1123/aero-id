@@ -62,7 +62,7 @@ func assertTaskActionStatus(t *testing.T, action, status string) {
 	operations := &operationActionContractStub{value: &domain.Operation{ID: id, Status: domain.OperationStatus(status)}}
 	jobs := &syncActionContractStub{value: &domain.SyncJob{ID: id, Status: domain.SyncJobStatus(status)}}
 	engine := gin.New()
-	routes := httpapi.Routes{Auth: engine.Group("/v1")}
+	routes := httpapi.Routes{ControlPlaneTasks: engine.Group("/v1")}
 	httpapi.NewOperationHandler(operations).RegisterRoutes(routes)
 	httpapi.NewSyncJobHandler(jobs, nil).RegisterRoutes(routes)
 	path, method := "/v1/operations/", "reconcile"

@@ -65,6 +65,33 @@ export function connectionsAPI(url, scenario) {
             ? "denied"
             : "unknown";
     }
+    if (scenario === "connections-status-rollup") {
+      report.partial = true;
+      report.datasets = [
+        {
+          ...report.datasets[0],
+          name: "aero-vault.usage",
+          source: "aero-vault",
+          registered: true,
+          enabled: false,
+          authorization: "denied",
+          status: "fresh",
+          fresh: true,
+          reason_code: "capability.source_not_configured",
+        },
+        {
+          ...report.datasets[0],
+          name: "aero-vault.buckets",
+          source: "aero-vault",
+          registered: true,
+          enabled: true,
+          authorization: "allowed",
+          status: "unknown",
+          fresh: false,
+          reason_code: "capability.projection_unknown",
+        },
+      ];
+    }
     return { data: report };
   }
   if (url.pathname === "/v1/me")

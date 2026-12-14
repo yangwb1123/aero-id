@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/aero/aero-id/internal/connector"
@@ -22,6 +23,11 @@ type SyncJobService interface {
 	Reconcile(context.Context, domain.ID, string) (*domain.SyncJob, error)
 	DownloadExport(context.Context, domain.ID, bool) ([]byte, error) // oneTime=true burns the artifact after one successful read (P7-06)
 	Start(context.Context, time.Duration) func()
+}
+
+// SyncJobDrainController stops admitting inline Sync attempts on this instance.
+type SyncJobDrainController interface {
+	BeginDrain()
 }
 
 type SyncJobInput struct {
@@ -49,9 +55,16 @@ type syncJobService struct {
 	maxExport           int64
 	region              string
 	metrics             ControlPlaneMetrics
+	commandsDraining    atomic.Bool
+
+	projectionVisibility bool
+	writeFramedAudit     bool
+	exportSpools         *exportSpoolPool
 }
 
 type SyncJobOption func(*syncJobService)
+
+const defaultSyncExportMaxBytes = 64 << 20
 
 func WithSyncJobPermission(checker PermissionChecker) SyncJobOption {
 	return func(s *syncJobService) { s.permission = checker }
@@ -62,6 +75,10 @@ func WithSyncJobPermission(checker PermissionChecker) SyncJobOption {
 // checks the durable initiator; downloads check the current verified reader.
 func WithSyncJobExecutionPermission(checker PermissionChecker) SyncJobOption {
 	return func(s *syncJobService) { s.executionPermission = checker }
+}
+
+func WithSyncProjectionVisibility(enabled bool) SyncJobOption {
+	return func(s *syncJobService) { s.projectionVisibility = enabled }
 }
 
 func WithSyncJobAudit(audit AuditLedgerService) SyncJobOption {
@@ -114,9 +131,11 @@ func NewSyncJobServiceWithOptions(repo repository.SyncJobRepository, accounts Ac
 		}
 	}
 	service := &syncJobService{repo: repo, accounts: accounts, accountRepo: accountRepo, snapshots: snapshots,
-		application: application, store: store, connectors: bySource, exportTTL: 15 * time.Minute, maxExport: 64 << 20, region: "local"}
+		application: application, store: store, connectors: bySource, exportTTL: 15 * time.Minute, maxExport: defaultSyncExportMaxBytes, region: "local"}
 	for _, opt := range opts {
-		opt(service)
+		if opt != nil {
+			opt(service)
+		}
 	}
 	return service
 }
@@ -252,6 +271,9 @@ func (s *syncJobService) List(ctx context.Context, page domain.Page) ([]*domain.
 }
 
 func (s *syncJobService) Run(ctx context.Context, id domain.ID, worker string) (*domain.SyncJob, error) {
+	if err := s.ensureSyncCommandsAccepting(); err != nil {
+		return nil, err
+	}
 	job, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -261,6 +283,9 @@ func (s *syncJobService) Run(ctx context.Context, id domain.ID, worker string) (
 	// durably mark it failed rather than leaving it pending forever.
 	if job.Status == domain.SyncJobPending {
 		if scopeErr := validatePersistedSyncJobScope(job); scopeErr != nil {
+			if err := s.ensureSyncCommandsAccepting(); err != nil {
+				return nil, err
+			}
 			claimCtx, claimCancel := syncPersistenceContext(ctx)
 			claimed, claimErr := s.repo.Claim(claimCtx, job.ID, workerOrDefault(worker), syncLeaseDuration)
 			claimCancel()
@@ -271,7 +296,7 @@ func (s *syncJobService) Run(ctx context.Context, id domain.ID, worker string) (
 			return nil, s.finishJobFailure(ctx, claimed, domain.SyncJobFailed, code, message, nil, scopeErr)
 		}
 	}
-	if err := requireHomeRegion(ctx, s.accountRepo, job.AccountID, s.region); err != nil {
+	if err := s.checkSyncInlineClaim(ctx, job.AccountID); err != nil {
 		return nil, err
 	}
 	claimed, err := s.repo.Claim(ctx, job.ID, workerOrDefault(worker), syncLeaseDuration)
@@ -281,7 +306,6 @@ func (s *syncJobService) Run(ctx context.Context, id domain.ID, worker string) (
 	return s.execute(ctx, claimed)
 }
 
-//nolint:cyclop,funlen // the worker loop coordinates normal execution and unknown erase reconciliation.
 func (s *syncJobService) Start(ctx context.Context, interval time.Duration) func() {
 	if ctx == nil {
 		ctx = context.Background()
@@ -299,37 +323,14 @@ func (s *syncJobService) Start(ctx context.Context, interval time.Duration) func
 		for {
 			select {
 			case <-ticker.C:
+				if workerCtx.Err() != nil {
+					return
+				}
 				if lastExportCleanup.IsZero() || time.Since(lastExportCleanup) >= time.Minute {
 					s.cleanupExpiredExports(workerCtx)
 					lastExportCleanup = time.Now()
 				}
-				for i := 0; i < 4; i++ {
-					job, err := s.claimNext(workerCtx, "sync-worker", syncLeaseDuration)
-					if err != nil {
-						if errors.Is(err, repository.ErrSyncJobUnknown) {
-							continue
-						}
-						if errors.Is(err, gorm.ErrRecordNotFound) {
-							break
-						}
-						break
-					}
-					if _, err := s.execute(workerCtx, job); err != nil && !isSyncExecutionBlocked(err) {
-						break
-					}
-				}
-				for i := 0; i < 4; i++ {
-					job, err := s.claimUnknownNext(workerCtx, "sync-reconciler", syncLeaseDuration)
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						break
-					}
-					if err != nil {
-						break
-					}
-					if _, err := s.reconcileClaimed(workerCtx, job); err != nil && !isSyncExecutionBlocked(err) {
-						break
-					}
-				}
+				s.runSyncWorkerTick(workerCtx)
 			case <-workerCtx.Done():
 				return
 			}

@@ -33,10 +33,7 @@ func (r *syncJobRepo) CheckExecutionLease(ctx context.Context, job *domain.SyncJ
 		job.ID, job.TenantID, job.AccountID, job.ActorUID, string(job.JobType)).
 		Where("status = ? AND lease_owner = ? AND lease_kind = ? AND lease_until > clock_timestamp()",
 			string(domain.SyncJobRunning), job.LeaseOwner, job.LeaseKind).
-		Where("EXISTS (SELECT 1 FROM accounts target JOIN region_directory directory ON directory.account_id = target.id "+
-			"AND directory.tenant_id = target.tenant_id JOIN region_epochs epoch ON epoch.region = directory.home_region "+
-			"WHERE target.id = sync_jobs.account_id AND target.tenant_id = sync_jobs.tenant_id AND target.home_region = ? "+
-			"AND directory.home_region = target.home_region AND directory.fenced_epoch = epoch.epoch)", region)
+		Where(syncJobCurrentRegionPredicate, region)
 	if !allowErased {
 		query = query.Where("EXISTS (SELECT 1 FROM accounts target WHERE target.id = sync_jobs.account_id AND target.status <> ?)",
 			string(domain.AccountErased))
@@ -56,7 +53,7 @@ func (r *syncJobRepo) DeferExecutionWithAudit(ctx context.Context, input SyncJob
 		return ErrSyncReplayStateInvalid
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		row, err := r.lockRecoveryJob(tx, input.Job.ID, input.Job.LeaseOwner)
+		row, err := lockRecoveryJobTx(tx, input.Job.ID, input.Job.LeaseOwner)
 		if err != nil {
 			return err
 		}
@@ -113,8 +110,4 @@ func syncExecutionHasRecovery(tx *gorm.DB, row *syncJobRow) (bool, error) {
 		"EXISTS (SELECT 1 FROM sync_job_summary_replays WHERE job_id = ?) OR EXISTS (SELECT 1 FROM sync_job_source_outcomes WHERE job_id = ?)",
 		string(row.Result), row.ID, row.ID, row.ID).Scan(&started).Error
 	return started, err
-}
-
-func pendingSyncExecutionQuery(tx *gorm.DB, region string) *gorm.DB {
-	return regionalSyncJobQuery(tx, region, "status = ? AND (lease_until IS NULL OR lease_until < clock_timestamp())", string(domain.SyncJobPending))
 }

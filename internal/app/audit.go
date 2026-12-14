@@ -11,6 +11,7 @@ import (
 	"github.com/aero/aero-id/internal/connector/auditgovernance"
 	httpapi "github.com/aero/aero-id/internal/handler/http"
 	"github.com/aero/aero-id/internal/middleware"
+	"github.com/aero/aero-id/internal/pkg/migrate"
 	"github.com/aero/aero-id/internal/repository"
 	"github.com/aero/aero-id/internal/service"
 	"github.com/aero/aero-id/internal/storage"
@@ -72,7 +73,10 @@ func buildAuditStack(cfg *config.Config, gdb *gorm.DB, controlMetrics service.Co
 		return nil, nil, nil, err
 	}
 	auditLedgerRepo := repository.NewAuditLedgerRepository(gdb, repository.AuditLedgerConfig{SigningKey: cfg.AuditLedger.SigningKey})
-	callbackRepo := repository.NewCallbackRepository(gdb, auditLedgerRepo)
+	callbackRepo, err := buildCallbackWorkerRepository(cfg, gdb, auditLedgerRepo)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	callbackSvc := service.NewCallbackService(callbackRepo, service.CallbackConfig{
 		MasterKey: cfg.Callback.MasterKey, PreviousMasterKeys: cfg.Callback.PreviousMasterKeys,
 		SecretEnvelopeVersion: cfg.Callback.SecretEnvelopeVersion, DeliveryPaused: cfg.Callback.DeliveryPaused,
@@ -107,6 +111,21 @@ func buildAuditStack(cfg *config.Config, gdb *gorm.DB, controlMetrics service.Co
 	}
 	wireAuditServices(callbackSvc, auditLedgerRepo, auditPublishers...)
 	return callbackSvc, auditLedger, auditLedgerRepo, nil
+}
+
+func buildCallbackWorkerRepository(cfg *config.Config, db *gorm.DB,
+	audit repository.AuditLedgerTransactionalRepository) (repository.CallbackRepository, error) {
+	requested := cfg.Callback.SubscriptionDeliveryControl
+	options := repository.CallbackRepositoryOptions{ProtectHeldDeadLetters: cfg.Callback.ProtectHeldDeadLetters}
+	if db == nil && !requested {
+		return repository.NewCallbackRepositoryWithOptions(db, audit, options), nil
+	}
+	enforce, err := migrate.VerifyCallbackSubscriptionDeliveryControl(db, requested)
+	if err != nil {
+		return nil, err
+	}
+	options.SubscriptionDeliveryControl = enforce
+	return repository.NewCallbackRepositoryWithOptions(db, audit, options), nil
 }
 
 // wireAuditServices fails closed at composition time (FM-8): the drain worker

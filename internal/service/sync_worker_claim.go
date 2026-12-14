@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/aero/aero-id/internal/domain"
@@ -12,9 +13,49 @@ import (
 // finish/persistence margin in the durable job lease so a healthy worker is
 // not reclaimed while recording the source outcome.
 const (
-	syncRemoteTimeout = 5 * time.Minute
-	syncLeaseDuration = 6 * time.Minute
+	syncRemoteTimeout       = 5 * time.Minute
+	syncLeaseDuration       = 6 * time.Minute
+	syncWorkerClaimsPerLane = 4
 )
+
+// runSyncWorkerTick alternates pending work and recovery without starting
+// overlapping jobs. An exhausted or failed lane stays closed for this tick.
+func (s *syncJobService) runSyncWorkerTick(ctx context.Context) {
+	pending, recovery := true, true
+	for range syncWorkerClaimsPerLane {
+		if ctx.Err() != nil || (!pending && !recovery) {
+			return
+		}
+		if pending {
+			pending = s.runNextSyncJob(ctx)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if recovery {
+			recovery = s.runNextSyncRecovery(ctx)
+		}
+	}
+}
+
+func (s *syncJobService) runNextSyncJob(ctx context.Context) bool {
+	job, err := s.claimNext(ctx, "sync-worker", syncLeaseDuration)
+	if err != nil {
+		// A committed expired execution consumed a pending claim attempt.
+		return errors.Is(err, repository.ErrSyncJobUnknown)
+	}
+	_, err = s.execute(ctx, job)
+	return err == nil || isSyncExecutionBlocked(err)
+}
+
+func (s *syncJobService) runNextSyncRecovery(ctx context.Context) bool {
+	job, err := s.claimUnknownNext(ctx, "sync-reconciler", syncLeaseDuration)
+	if err != nil {
+		return false
+	}
+	_, err = s.reconcileClaimed(ctx, job)
+	return err == nil || isSyncExecutionBlocked(err)
+}
 
 func syncRemoteContext(parent context.Context) (context.Context, context.CancelFunc) {
 	if parent == nil {

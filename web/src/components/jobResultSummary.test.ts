@@ -80,10 +80,12 @@ describe("bounded approved task result mapping", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       source: "aero-vault",
-      title: "已应用部分摘要",
+      title: "来源摘要回应不完整",
       count: "0",
-      complete: "来源报告摘要不完整",
+      complete: "所请求摘要不完整",
       skipped: "Vault 用量",
+      outcome: "本次结果未报告",
+      visibility: "本次结果在当前投影中的可见性未核验",
     });
     expect(JSON.stringify(rows)).not.toContain("MUST-NOT-RENDER");
   });
@@ -107,6 +109,56 @@ describe("bounded approved task result mapping", () => {
       title: "未报告来源结果",
     });
   });
+  it("does not infer local application from a complete source response or a later-looking version", () => {
+    expect(
+      jobSourceResults({
+        ...base,
+        job_type: "sync",
+        result: {
+          sources: {
+            "aero-vault": {
+              status: "synced",
+              complete: true,
+              count: 2,
+              version: 12,
+              current_version: 21,
+              application_result: "applied",
+            },
+          },
+        },
+      })[0],
+    ).toMatchObject({
+      title: "已收到来源摘要",
+      complete: "所请求摘要已报告完整",
+      outcome: "本次结果未报告",
+      visibility: "本次结果在当前投影中的可见性未核验",
+    });
+  });
+  it.each([
+    ["synced", "stale_ignored", "旧版本摘要已忽略（未据此覆盖新投影）"],
+    ["partial", "incomplete", "已记录不完整摘要，未写入该摘要的投影"],
+    ["synced", "applied", "已记录摘要应用（未记录逐数据集写入）"],
+    ["synced", "reconciled", "已记录投影对账"],
+    ["synced", ["applied"], "字段无效（未展示）"],
+    ["unknown", "applied", "本次结果未报告"],
+    ["unavailable", "applied", "本次结果未报告"],
+  ])(
+    "reads the exact application disposition for the appropriate source status %s / %j",
+    (status, application_outcome, outcome) => {
+      expect(
+        jobSourceResults({
+          ...base,
+          job_type: "sync",
+          result: {
+            sources: { "aero-vault": { status, application_outcome } },
+          },
+        })[0],
+      ).toMatchObject({
+        outcome,
+        visibility: "本次结果在当前投影中的可见性未核验",
+      });
+    },
+  );
   it("keeps reconciliation counts as projection counts and preserves the original source operation ID for erase", () => {
     const sources = {
       "aero-vault": {
@@ -122,7 +174,12 @@ describe("bounded approved task result mapping", () => {
         job_type: "reconcile",
         result: { sources },
       })[0],
-    ).toMatchObject({ drift: "2", repaired: "0", outcome: "旧版本已忽略" });
+    ).toMatchObject({
+      drift: "2",
+      repaired: "0",
+      outcome: "旧版本摘要已忽略（未据此覆盖新投影）",
+      visibility: "本次结果在当前投影中的可见性未核验",
+    });
     sources["aero-vault"] = {
       status: "synced",
       outcome: "",
@@ -146,6 +203,23 @@ describe("bounded approved task result mapping", () => {
       title: "来源结果未知",
       operationID: "opaque-original-operation",
     });
+  });
+  it("shows an unreported repair count even when drift was observed", () => {
+    const result = jobSourceResults({
+      ...base,
+      job_type: "reconcile",
+      result: {
+        sources: {
+          "aero-vault": {
+            status: "synced",
+            application_outcome: "applied",
+            drift_count: 2,
+          },
+        },
+      },
+    })[0];
+    expect(result?.drift).toBe("2");
+    expect(result?.repaired).toBe("来源未提供");
   });
 });
 describe("original export metadata and download guidance", () => {

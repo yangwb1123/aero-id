@@ -106,22 +106,29 @@ func (s *callbackService) callbackDeliveryReadAccess(ctx context.Context,
 	if subscriptionID == (domain.ID{}) {
 		return nil, nil, apperr.BadRequest("callback.subscription_id_invalid", "callback subscription ID is invalid")
 	}
-	checker := s.callbackDeliveryPermission()
-	if isNilExecutionDependency(checker) {
-		return nil, nil, apperr.Unavailable("callback.authorization_unavailable", "current callback authorization is unavailable")
-	}
-	allowed, err := checker.HasPermission(ctx, identity.UID, domain.PermCallbackManage)
-	if err != nil || ctx.Err() != nil {
-		return nil, nil, apperr.Unavailable("callback.authorization_unavailable", "current callback authorization is unavailable")
-	}
-	if !allowed {
-		return nil, nil, apperr.Forbidden("callback.authorization_denied", "current callback action is not authorized")
+	if err := s.requireCallbackDeliveryPermission(ctx, identity.UID); err != nil {
+		return nil, nil, err
 	}
 	repo, ok := s.repo.(repository.CallbackDeliveryReader)
 	if !ok || isNilExecutionDependency(repo) {
 		return nil, nil, apperr.Unavailable("callback.delivery_read_unavailable", "callback delivery reads are unavailable")
 	}
 	return identity, repo, nil
+}
+
+func (s *callbackService) requireCallbackDeliveryPermission(ctx context.Context, actor string) error {
+	checker := s.callbackDeliveryPermission()
+	if isNilExecutionDependency(checker) {
+		return apperr.Unavailable("callback.authorization_unavailable", "current callback authorization is unavailable")
+	}
+	allowed, err := checker.HasPermission(ctx, actor, domain.PermCallbackManage)
+	if err != nil || ctx.Err() != nil {
+		return apperr.Unavailable("callback.authorization_unavailable", "current callback authorization is unavailable")
+	}
+	if !allowed {
+		return apperr.Forbidden("callback.authorization_denied", "current callback action is not authorized")
+	}
+	return nil
 }
 
 func normalizeCallbackDeliveryFilter(filter domain.CallbackDeliveryFilter) (domain.CallbackDeliveryFilter, error) {

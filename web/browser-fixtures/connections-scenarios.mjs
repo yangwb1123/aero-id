@@ -261,6 +261,36 @@ export async function runConnectionsScenarios({
     );
     await observed(`${name}-no-reference-query`);
   }
+  const beforeRollup = requests.length;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open("connections-status-rollup");
+  const vault = page.locator('[data-source-status="aero-vault"]');
+  const im = page.locator('[data-source-status="aero-im"]');
+  assert.match(await vault.innerText(), /报告 2 \/ 3 项，1 项未报告/u);
+  assert.deepEqual(await vault.locator("dd").allTextContents(), [
+    "2 / 2 项已确认",
+    "1 / 2 项已确认",
+    "1 / 2 项已确认",
+    "1 / 1 项已确认 · 1 项状态未知",
+  ]);
+  assert.match(await im.innerText(), /本次报告未提供此来源/u);
+  assert.equal(await im.locator("dd").count(), 0);
+  assert.deepEqual(
+    requests
+      .slice(beforeRollup)
+      .map(({ path }) => path)
+      .sort(),
+    ["/v1/me/capabilities", "/v1/me/memberships", "/v1/me/sources"],
+  );
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await observed(
+    "connections-source-status-counts-remain-independent-at-390px",
+  );
+  await page.setViewportSize({ width: 1440, height: 1100 });
   assert(
     requests
       .filter((item) => item.scenario.startsWith("connections-"))

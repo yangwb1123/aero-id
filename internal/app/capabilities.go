@@ -8,10 +8,14 @@ import (
 	"github.com/aero/aero-id/internal/service"
 )
 
-func buildCapabilityService(deps serviceDependencies, accounts service.AccountService) service.CapabilityService {
+func buildCapabilityService(deps serviceDependencies, accounts service.AccountService,
+	freshnessBudgets service.DatasetFreshnessBudgets) service.CapabilityService {
 	cfg := service.CapabilityConfig{LocalRegion: deps.cfg.Account.Region,
-		ExportEnabled:    deps.store != nil && deps.cfg.Export.EncryptionKey != "",
-		CallbacksEnabled: deps.cfg.Callback.MasterKey != "" && !deps.cfg.Callback.DeliveryPaused, Sources: map[string]service.SourceCapabilityConfig{}}
+		ExportEnabled:                       deps.store != nil && deps.cfg.Export.EncryptionKey != "",
+		CallbacksEnabled:                    deps.cfg.Callback.MasterKey != "" && !deps.cfg.Callback.DeliveryPaused,
+		CallbackSubscriptionDeliveryControl: deps.cfg.Callback.SubscriptionDeliveryControl,
+		SyncProjectionVisibility:            deps.cfg.Account.SyncProjectionVisibility,
+		Sources:                             map[string]service.SourceCapabilityConfig{}, FreshnessBudgets: freshnessBudgets}
 	for _, client := range deps.sourceConnectors {
 		if client == nil {
 			continue

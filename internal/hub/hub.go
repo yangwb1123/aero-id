@@ -3,6 +3,7 @@
 package hub
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 )
@@ -21,8 +22,14 @@ type SSEEvent struct {
 // uidSubs holds all subscriber channels for a single uid, protected by its
 // own mutex so that operations targeting different uids never contend.
 type uidSubs struct {
-	mu   sync.Mutex
-	subs map[int64]chan SSEEvent
+	mu       sync.Mutex
+	subs     map[int64]subscription
+	detached bool // a subscriber that loaded this entry must retry on the live entry
+}
+
+type subscription struct {
+	events chan SSEEvent
+	cancel context.CancelFunc
 }
 
 // Hub is a thread-safe registry of subscriber channels keyed by uid. Multiple
@@ -49,45 +56,62 @@ func New() *Hub {
 // If the Hub has been closed, Subscribe returns an already-closed channel so
 // the caller's select loop exits immediately.
 func (h *Hub) Subscribe(uid string) (<-chan SSEEvent, func()) {
-	ch := make(chan SSEEvent, 16)
+	_, events, unsubscribe := h.SubscribeStream(context.Background(), uid)
+	return events, unsubscribe
+}
 
-	if h.closed.Load() {
-		close(ch)
-		return ch, func() {}
-	}
-
-	// LoadOrStore the per-uid subscriber map.
-	entry, _ := h.subs.LoadOrStore(uid, &uidSubs{subs: make(map[int64]chan SSEEvent)})
-	us := entry.(*uidSubs)
-
-	id := h.nextID.Add(1)
-
-	us.mu.Lock()
-	if h.closed.Load() {
-		us.mu.Unlock()
-		close(ch)
-		return ch, func() {}
-	}
-	us.subs[id] = ch
-	us.mu.Unlock()
-
-	unsub := func() {
-		us.mu.Lock()
-		if c, ok := us.subs[id]; ok {
-			delete(us.subs, id)
-			close(c)
+// SubscribeStream cancels the returned context when the registration closes.
+// Stream handlers check it before writing because a closed channel can still
+// yield buffered events.
+func (h *Hub) SubscribeStream(ctx context.Context, uid string) (context.Context, <-chan SSEEvent, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	events := make(chan SSEEvent, 16)
+	for !h.closed.Load() {
+		entry, _ := h.subs.LoadOrStore(uid, &uidSubs{subs: make(map[int64]subscription)})
+		group := entry.(*uidSubs)
+		group.mu.Lock()
+		if group.detached {
+			group.mu.Unlock()
+			continue
 		}
-		// If this was the last subscriber for uid, remove the entry to avoid
-		// leaking the *uidSubs object. The map entry itself is tiny, but a
-		// churn of short-lived connections with unique uids would accumulate
-		// them. This Delete is safe: a concurrent pub will either see the
-		// entry (empty) or not; either way the loop body doesn't execute.
-		if len(us.subs) == 0 {
-			h.subs.Delete(uid)
+		if h.closed.Load() {
+			h.closeGroupLocked(uid, group)
+			group.mu.Unlock()
+			break
 		}
-		us.mu.Unlock()
+		id := h.nextID.Add(1)
+		group.subs[id] = subscription{events: events, cancel: cancel}
+		group.mu.Unlock()
+		return ctx, events, func() { h.unsubscribe(uid, group, id) }
 	}
-	return ch, unsub
+	cancel()
+	close(events)
+	return ctx, events, func() {}
+}
+
+func (h *Hub) unsubscribe(uid string, group *uidSubs, id int64) {
+	group.mu.Lock()
+	defer group.mu.Unlock()
+	if sub, ok := group.subs[id]; ok {
+		delete(group.subs, id)
+		sub.cancel()
+		close(sub.events)
+	}
+	if len(group.subs) == 0 {
+		h.closeGroupLocked(uid, group)
+	}
+}
+
+// closeGroupLocked removes only this registration group. Callers holding a
+// stale pointer can never remove its replacement or subscribe to this group.
+func (h *Hub) closeGroupLocked(uid string, group *uidSubs) {
+	for id, sub := range group.subs {
+		sub.cancel()
+		close(sub.events)
+		delete(group.subs, id)
+	}
+	group.detached = true
+	h.subs.CompareAndDelete(uid, group)
 }
 
 // pub delivers an event to all current subscribers for uid. Sends are
@@ -101,9 +125,9 @@ func (h *Hub) pub(uid string, evt SSEEvent) {
 	us := raw.(*uidSubs)
 	us.mu.Lock()
 	defer us.mu.Unlock()
-	for _, ch := range us.subs {
+	for _, sub := range us.subs {
 		select {
-		case ch <- evt:
+		case sub.events <- evt:
 		default:
 			// subscriber is too slow; drop rather than block
 		}
@@ -120,12 +144,8 @@ func (h *Hub) Disconnect(uid string) {
 	}
 	us := raw.(*uidSubs)
 	us.mu.Lock()
-	for id, ch := range us.subs {
-		close(ch)
-		delete(us.subs, id)
-	}
+	h.closeGroupLocked(uid, us)
 	us.mu.Unlock()
-	h.subs.Delete(uid)
 }
 
 // Close closes every subscriber channel and clears the registry. Any
@@ -135,12 +155,8 @@ func (h *Hub) Close() {
 	h.subs.Range(func(key, value any) bool {
 		us := value.(*uidSubs)
 		us.mu.Lock()
-		for id, ch := range us.subs {
-			close(ch)
-			delete(us.subs, id)
-		}
+		h.closeGroupLocked(key.(string), us)
 		us.mu.Unlock()
-		h.subs.Delete(key)
 		return true
 	})
 }

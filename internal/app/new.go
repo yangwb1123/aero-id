@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"net"
 
 	"go.uber.org/zap"
 
@@ -11,7 +10,6 @@ import (
 	grpcsrv "github.com/aero/aero-id/internal/handler/grpc"
 	"github.com/aero/aero-id/internal/hub"
 	"github.com/aero/aero-id/internal/outbox"
-	"github.com/aero/aero-id/internal/pkg/db"
 	"github.com/aero/aero-id/internal/pkg/metrics"
 	"github.com/aero/aero-id/internal/pkg/migrate"
 	"github.com/aero/aero-id/internal/pkg/tracing"
@@ -26,23 +24,28 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 	if cfg == nil {
 		return nil, fmt.Errorf("application configuration is missing")
 	}
+	if _, err := cfg.ResolveNodeRole(); err != nil {
+		return nil, err
+	}
 	if err := config.ValidateCallbackConfig(cfg.Callback, cfg.App.Env); err != nil {
 		return nil, err
 	}
-	gdb, err := db.Open(db.Options{
-		DSN:             cfg.Database.DSN(),
-		MaxOpenConns:    cfg.Database.MaxOpenConns,
-		MaxIdleConns:    cfg.Database.MaxIdleConns,
-		ConnMaxLifetime: cfg.Database.ConnMaxLifetime,
-		LogLevel:        cfg.Database.LogLevel,
-	})
+	exportFraming, err := auditExportFramingOption(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("open db: %w", err)
+		return nil, err
 	}
-	sqlDB, err := gdb.DB()
+	databases, err := openApplicationDatabases(cfg.Database, openDatabasePool)
 	if err != nil {
-		return nil, fmt.Errorf("sql db handle: %w", err)
+		return nil, err
 	}
+	gdb := databases.gormDB
+	application := &App{cfg: cfg, log: log, sqlDB: databases.normal, healthSQLDB: databases.reserved}
+	started := false
+	defer func() {
+		if !started {
+			application.Close()
+		}
+	}()
 
 	// Optional startup auto-migrate. OFF by default so production applies
 	// migrations explicitly (via cmd/migrate); when database.auto_migrate is
@@ -72,15 +75,15 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 	// other dependency or worker. A skipped migration must fail startup rather
 	// than accumulate an opaque drain error or accept incompatible writes.
 	if err := migrate.VerifyOutboxRetryEligibility(gdb); err != nil {
-		_ = sqlDB.Close()
 		return nil, err
 	}
 	if err := migrate.VerifyCommandRequestBinding(gdb); err != nil {
-		_ = sqlDB.Close()
 		return nil, err
 	}
 	if err := migrate.VerifyCommandIntents(gdb); err != nil {
-		_ = sqlDB.Close()
+		return nil, err
+	}
+	if err := migrate.VerifySyncProjectionVisibility(gdb, cfg.Account.SyncProjectionVisibility); err != nil {
 		return nil, err
 	}
 	store, downloader, err := buildStorage(ctx, cfg)
@@ -103,6 +106,7 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 	if err != nil {
 		return nil, fmt.Errorf("tracing init: %w", err)
 	}
+	application.traceShutdown = traceShutdown
 
 	// One metrics registry (HTTP/gRPC RED + control-plane sink).
 	metricsReg := metrics.NewRegistry()
@@ -134,6 +138,7 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 	if err != nil {
 		return nil, fmt.Errorf("sso client: %w", err)
 	}
+	application.sso = ssoClient
 	sourceConnectors, err := buildSourceConnectors(cfg, metricsReg)
 	if err != nil {
 		return nil, err
@@ -189,36 +194,55 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 	operationRepo := repository.NewOperationRepository(gdb, auditLedgerRepo)
 	syncJobRepo := repository.NewSyncJobRepository(gdb, auditLedgerRepo)
 
-	// SSE hub: delivers real-time notification pushes to connected clients.
-	sseHub := hub.New()
-	stopRelay := buildOutboxRelay(outboxDependencies{
-		cfg: cfg, log: log, outboxRepo: outboxRepo, notifRepo: notifRepo,
-		blockRepo: blockRepo, prefRepo: prefRepo, sseHub: sseHub, metricsReg: metricsReg,
-	})
-	stopCallbacks := callbackSvc.Start(context.Background(), cfg.Callback.WorkerInterval)
+	// Reserve both user-facing transports before a background worker can
+	// consume an event, send a callback or claim durable work.
+	application.httpLis, application.grpcLis, err = reserveTransports(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
-	// Storage GC reconciliation sweep. OPT-IN and disabled by default; purges
-	// soft-deleted file rows past retention (deleting unreferenced blobs) and,
-	// optionally, sweeps orphaned blobs. The destructive phases are audited
-	// (in-tx row purge + checked reclamation observations).
-	var stopGC func()
-	if cfg.Storage.GC.Enabled {
-		stopGC = buildStorageGCSweeper(cfg, log, fileRepo, storageRefRepo, store, auditLedger)
-	} else if cfg.Storage.Type == "s3" {
-		log.Warn("storage gc is DISABLED with s3 backend — stale blobs will accumulate until gc.enabled is true",
-			zap.String("storage_type", cfg.Storage.Type))
+	// The legacy relay sends live notifications to the local API hub.
+	var sseHub *hub.Hub
+	var disconnectBanned func(string)
+	if servesBusinessAPI(cfg) {
+		sseHub = hub.New()
+		application.sseHub = sseHub
+		disconnectBanned = sseHub.Disconnect
+		application.stopRelay = buildOutboxRelay(outboxDependencies{
+			cfg: cfg, log: log, outboxRepo: outboxRepo, notifRepo: notifRepo,
+			blockRepo: blockRepo, prefRepo: prefRepo, sseHub: sseHub, metricsReg: metricsReg,
+		})
+	}
+	if runsControlPlaneWorkers(cfg) {
+		stopCallbacks := callbackSvc.Start(context.Background(), cfg.Callback.WorkerInterval)
+		application.stopCallbacks = stopCallbacks
+
+		// Storage GC reconciles soft-deleted rows and unreferenced blobs.
+		if cfg.Storage.GC.Enabled {
+			application.stopGC = buildStorageGCSweeper(cfg, log, fileRepo, storageRefRepo, store, auditLedger)
+		} else if cfg.Storage.Type == "s3" {
+			log.Warn("storage gc is DISABLED with s3 backend — stale blobs will accumulate until gc.enabled is true",
+				zap.String("storage_type", cfg.Storage.Type))
+		}
 	}
 
 	// Service construction: every domain service, the permission checker
 	// selection, and the fail-closed audit-wiring asserts. Extracted to
 	// services.go so the composition root stays under the file-size gate (C-7).
+	workerContext, cancelWorkers := context.WithCancel(ctx)
+	application.cancelWorkers = cancelWorkers
 	svcs, err := buildServices(serviceDependencies{
-		workerContext: ctx, cfg: cfg, log: log, gdb: gdb, store: store,
+		workerContext: workerContext, cfg: cfg, log: log, gdb: gdb, store: store,
 		ssoClient: ssoClient, sourceConnectors: sourceConnectors,
 		controlMetrics: controlMetrics, metricsReg: metricsReg,
 		billingRuntime: billingRuntime, summaryApplication: summaryApplication,
 		auditLedger: auditLedger, auditLedgerRepo: auditLedgerRepo,
-		fileRepo: fileRepo, fileShareRepo: fileShareRepo,
+		disconnectBanned: disconnectBanned,
+		exportFraming:    exportFraming,
+		fileRepo:         fileRepo, fileShareRepo: fileShareRepo,
 		msgRepo: msgRepo, commentRepo: commentRepo, notifRepo: notifRepo,
 		blockRepo: blockRepo, banRepo: banRepo, prefRepo: prefRepo,
 		storageRefRepo: storageRefRepo, adminRepo: adminRepo, accountRepo: accountRepo,
@@ -228,13 +252,20 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 	if err != nil {
 		return nil, err
 	}
+	application.drainOperations = svcs.drainOperations
+	application.drainSyncJobs = svcs.drainSyncJobs
+	application.stopOperations = svcs.stopOperations
+	application.stopSyncJobs = svcs.stopSyncJobs
+	application.stopQuotaSaga = svcs.stopQuotaSaga
+	application.stopEventBus = svcs.stopEventBus
+	application.stopReplication = svcs.stopReplication
 
 	// Shared state and worker setup: Redis, edge/distributed rate limiting,
 	// idempotency store, notification/outbox TTL cleaners, degradation state,
 	// health handler, and the audit compliance services. Extracted to
 	// workers.go so the composition root stays under the file-size gate (C-7).
 	workers, err := buildWorkers(workerDependencies{
-		cfg: cfg, log: log, gdb: gdb, sqlDB: sqlDB,
+		cfg: cfg, log: log, gdb: gdb, sqlDB: databases.probes(),
 		ssoClient: ssoClient, notifRepo: notifRepo,
 		outboxRepo: outboxRepo, holdRepo: holdRepo,
 		auditLedger: auditLedger, auditLedgerRepo: auditLedgerRepo,
@@ -244,19 +275,25 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 	if err != nil {
 		return nil, err
 	}
+	application.redisClient = workers.redisClient
+	application.stopRateLimit = workers.stopRateLimit
+	application.stopIdemClean = workers.stopIdemClean
+	application.stopNotifClean = workers.stopNotifClean
+	application.stopOutboxClean = workers.stopOutboxClean
+	application.stopDegradation = workers.stopDegradation
+	application.httpHealth = workers.health
 
 	// Audit events TTL cleaner: prevents unbounded growth of the audit_events table.
 	// OPT-IN: only runs when data_retention.audit_clean_interval > 0.
-	var stopAuditClean func()
-	if cfg.DataRetention.AuditCleanInterval > 0 && cfg.DataRetention.AuditRetention > 0 {
-		stopAuditClean = repository.RunAuditCleanerWithHolds(
+	if runsControlPlaneWorkers(cfg) && cfg.DataRetention.AuditCleanInterval > 0 && cfg.DataRetention.AuditRetention > 0 {
+		application.stopAuditClean = repository.RunAuditCleanerWithHolds(
 			auditRepo, holdRepo, log,
 			cfg.DataRetention.AuditRetention,
 			cfg.DataRetention.AuditCleanInterval,
 		)
 	}
 
-	router := buildRouter(routerDependencies{
+	router := buildRoleRouter(routerDependencies{
 		cfg: cfg, log: log, metricsReg: metricsReg,
 		tokenValidator: tokenValidator, downloader: downloader,
 		sseHub: sseHub, sourceConnectors: sourceConnectors,
@@ -264,84 +301,24 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (*App, error)
 		banRepo: banRepo, notifRepo: notifRepo,
 		svcs: svcs, workers: workers,
 	})
-	httpServer := buildHTTPServer(cfg, router)
+	application.httpServer = buildHTTPServer(cfg, router)
 
-	grpcServer := buildGRPCServer(cfg, tokenValidator, log, metricsReg,
-		workers.limiter, workers.distributedLimiter, svcs.permissionChecker, workers.degradationState, grpcDependencies{
-			Files: svcs.fileSvc, Messages: svcs.msgSvc, Comments: svcs.commentSvc, Notifications: svcs.notifSvc, Blocks: svcs.blockSvc,
-			Search: svcs.searchSvc, Preferences: svcs.prefSvc, Admin: svcs.adminSvc, Bans: svcs.banSvc, Accounts: svcs.accountSvc,
-			Aggregation: svcs.aggregationSvc, Audit: auditLedger, Operations: svcs.operationSvc, Callbacks: callbackSvc, SyncJobs: svcs.syncJobSvc,
-			EventIngest: svcs.eventIngestSvc, EventBindings: buildEventSourceBindings(cfg.EventIngest.Bindings),
-			AuditVerification: svcs.auditVerificationSvc,
-		})
-	// Standard ops surface: health (reported SERVING) and, when enabled, reflection.
-	grpcHealth := grpcsrv.RegisterHealth(grpcServer)
-	if cfg.Server.GRPC.ReflectionEnabled {
-		grpcsrv.RegisterReflection(grpcServer)
-		log.Info("grpc reflection enabled")
+	if servesBusinessAPI(cfg) {
+		grpcServer := buildGRPCServer(cfg, tokenValidator, log, metricsReg,
+			workers.limiter, workers.distributedLimiter, svcs.permissionChecker, workers.degradationState, grpcDependencies{
+				Files: svcs.fileSvc, Messages: svcs.msgSvc, Comments: svcs.commentSvc, Notifications: svcs.notifSvc, Blocks: svcs.blockSvc,
+				Search: svcs.searchSvc, Preferences: svcs.prefSvc, Admin: svcs.adminSvc, Bans: svcs.banSvc, Accounts: svcs.accountSvc,
+				Aggregation: svcs.aggregationSvc, Audit: auditLedger, Operations: svcs.operationSvc, Callbacks: callbackSvc, SyncJobs: svcs.syncJobSvc,
+				EventIngest: svcs.eventIngestSvc, EventBindings: buildEventSourceBindings(cfg.EventIngest.Bindings),
+				AuditVerification: svcs.auditVerificationSvc,
+			})
+		application.grpcServer = grpcServer
+		application.grpcHealth = grpcsrv.RegisterHealth(grpcServer)
+		if cfg.Server.GRPC.ReflectionEnabled {
+			grpcsrv.RegisterReflection(grpcServer)
+			log.Info("grpc reflection enabled")
+		}
 	}
-	grpcAddr := fmt.Sprintf("%s:%d", cfg.Server.GRPC.Host, cfg.Server.GRPC.Port)
-	grpcLis, err := net.Listen("tcp", grpcAddr)
-	if err != nil {
-		stopRelay()
-		workers.stopIdemClean()
-		if stopGC != nil {
-			stopGC()
-		}
-		if workers.stopRateLimit != nil {
-			workers.stopRateLimit()
-		}
-		if stopAuditClean != nil {
-			stopAuditClean()
-		}
-		if workers.stopNotifClean != nil {
-			workers.stopNotifClean()
-		}
-		if workers.stopOutboxClean != nil {
-			workers.stopOutboxClean()
-		}
-		if stopCallbacks != nil {
-			stopCallbacks()
-		}
-		if svcs.stopOperations != nil {
-			svcs.stopOperations()
-		}
-		if svcs.stopSyncJobs != nil {
-			svcs.stopSyncJobs()
-		}
-		if svcs.stopEventBus != nil {
-			svcs.stopEventBus()
-		}
-		workers.stopDegradation()
-		return nil, fmt.Errorf("grpc listen on %s: %w", grpcAddr, err)
-	}
-
-	return &App{
-		cfg:             cfg,
-		log:             log,
-		sqlDB:           sqlDB,
-		sso:             ssoClient,
-		redisClient:     workers.redisClient,
-		httpServer:      httpServer,
-		grpcServer:      grpcServer,
-		grpcHealth:      grpcHealth,
-		httpHealth:      workers.health,
-		grpcLis:         grpcLis,
-		stopRelay:       stopRelay,
-		stopGC:          stopGC,
-		stopRateLimit:   workers.stopRateLimit,
-		stopIdemClean:   workers.stopIdemClean,
-		stopAuditClean:  stopAuditClean,
-		stopNotifClean:  workers.stopNotifClean,
-		stopOutboxClean: workers.stopOutboxClean,
-		stopCallbacks:   stopCallbacks,
-		drainOperations: svcs.drainOperations,
-		stopOperations:  svcs.stopOperations,
-		stopSyncJobs:    svcs.stopSyncJobs,
-		stopQuotaSaga:   svcs.stopQuotaSaga,
-		stopEventBus:    svcs.stopEventBus,
-		stopReplication: svcs.stopReplication,
-		stopDegradation: workers.stopDegradation,
-		traceShutdown:   traceShutdown,
-	}, nil
+	started = true
+	return application, nil
 }

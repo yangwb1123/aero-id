@@ -15,7 +15,7 @@ type capabilityFeature struct {
 }
 
 func (s *capabilityService) features() []capabilityFeature {
-	return []capabilityFeature{
+	features := []capabilityFeature{
 		{name: "account.self.read", enabled: true},
 		{name: "account.self.update", enabled: true, write: true},
 		{name: "account.self.sync", enabled: s.anySourceSummaryEnabled(), write: true},
@@ -36,6 +36,15 @@ func (s *capabilityService) features() []capabilityFeature {
 		{name: "system.config", permission: domain.PermSystemConfig, enabled: true, write: true},
 		{name: "user.ban", permission: domain.PermUserBan, enabled: true, write: true},
 	}
+	if s.config.SyncProjectionVisibility {
+		features = append(features, capabilityFeature{name: "account.projection_visibility.read", permission: domain.PermSourceSync, enabled: true})
+	}
+	if s.config.CallbackSubscriptionDeliveryControl {
+		features = append(features, capabilityFeature{
+			name: "callback.subscription_delivery_control", permission: domain.PermCallbackManage, enabled: true,
+		})
+	}
+	return features
 }
 
 func (s *capabilityService) anySourceSummaryEnabled() bool {

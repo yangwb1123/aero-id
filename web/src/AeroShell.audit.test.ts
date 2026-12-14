@@ -86,10 +86,11 @@ function mountShell(allowed: boolean) {
 }
 it("the actual shell passes an allowed audit deep link to the real filter form, without querying until submit", async () => {
   const item = mountShell(true);
-  await flushCommandUI();
-  expect(
-    item.root.querySelector("[data-task-audit-context]")?.textContent,
-  ).toContain("original-request");
+  await vi.waitFor(() =>
+    expect(
+      item.root.querySelector("[data-task-audit-context]")?.textContent,
+    ).toContain("original-request"),
+  );
   expect(
     item.paths.filter((url) => url.pathname === "/v1/audit/events"),
   ).toHaveLength(0);

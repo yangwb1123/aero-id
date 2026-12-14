@@ -35,7 +35,6 @@ func (s *syncJobService) reconcileSync(ctx context.Context, job *domain.SyncJob)
 	if len(replays) == 0 && syncResultHasCommitUnknown(job.Result) {
 		return s.recoveryFailure(ctx, job, "sync.summary_replay_missing", "commit-unknown summary has no recovery record", repository.ErrSyncReplayStateInvalid)
 	}
-	reconciler, canReconcile := s.application.(repository.SummaryApplicationReconciler)
 	skip := make(map[connector.Source]bool)
 	result := cloneSyncResult(job.Result)
 	result["mode"] = string(job.JobType)
@@ -54,36 +53,41 @@ func (s *syncJobService) reconcileSync(ctx context.Context, job *domain.SyncJob)
 			return s.recoveryFailure(ctx, job, "sync.replay_state_invalid",
 				"summary replay datasets differ from the job scope", repository.ErrSyncReplayStateInvalid)
 		}
-		if replay.State == "resolved" {
+		if replay.State == "resolved" && !s.projectionVisibility {
 			skip[connector.Source(replay.Source)] = true
 			continue
 		}
-		if !canReconcile {
+		if !s.supportsStoredSyncSummary() {
 			return s.recoveryFailure(ctx, job, "sync.replay_unsupported",
 				"summary application cannot reconcile a stored request", repository.ErrSummaryApplicationUnavailable)
 		}
 		if err := s.checkSyncExecution(ctx, job, false); err != nil {
 			return s.pauseSyncExecution(ctx, job, err, false, nil)
 		}
-		applyResult, reconcileErr := reconciler.ReconcileSummary(ctx, replay.Request)
+		outcome, reconcileErr := s.reconcileStoredSyncSummary(ctx, job, replay)
 		if reconcileErr != nil {
 			var validationErr *repository.SummaryValidationError
-			if errors.As(reconcileErr, &validationErr) {
+			if isSyncExecutionBlocked(reconcileErr) {
+				return s.pauseSyncExecution(ctx, job, reconcileErr, false, nil)
+			}
+			if errors.As(reconcileErr, &validationErr) || errors.Is(reconcileErr, repository.ErrSyncReplayStateInvalid) {
 				return s.recoveryFailure(ctx, job, "sync.replay_state_invalid", "stored summary replay is invalid", reconcileErr)
 			}
 			return s.finishJobAndLoad(ctx, job, domain.SyncJobUnknown, "projection.commit_unknown", "summary reconciliation remains unresolved", job.Result)
 		}
-		_, digest, digestErr := summaryRequestDigest(replay.Request)
-		if digestErr != nil {
-			return s.recoveryFailure(ctx, job, "sync.replay_state_invalid", "stored summary replay is invalid", digestErr)
-		}
-		if err := recovery.ResolveSummaryReplay(syncRecoveryContext(ctx, job.LeaseOwner), job.ID,
-			replay.Source, replay.ExecutionAttempt, digest); err != nil {
-			return s.finishJobAndLoad(ctx, job, domain.SyncJobUnknown, "projection.commit_unknown",
-				"summary replay resolution could not be recorded", job.Result)
+		if replay.State != "resolved" {
+			// ListSummaryReplays verified the digest before ReconcileSummary
+			// could modify the nested projection rows.
+			if err := recovery.ResolveSummaryReplay(syncRecoveryContext(ctx, job.LeaseOwner), job.ID,
+				replay.Source, replay.ExecutionAttempt, replay.RequestSHA256); err != nil {
+				return s.finishJobAndLoad(ctx, job, domain.SyncJobUnknown, "projection.commit_unknown",
+					"summary replay resolution could not be recorded", job.Result)
+			}
 		}
 		skip[connector.Source(replay.Source)] = true
-		result["sources"].(map[string]any)[replay.Source] = map[string]any{"status": "reconciled", "outcome": applyResult.Outcome}
+		if outcome != "" || replay.State != "resolved" {
+			result["sources"].(map[string]any)[replay.Source] = map[string]any{"status": "reconciled", "outcome": outcome}
+		}
 	}
 	allSourcesRecovered := len(skip) == len(required)
 	for source := range required {

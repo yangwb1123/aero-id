@@ -19,13 +19,13 @@
 客户端不复用 `snaplink-console` 的 OAuth client，也不把 aero-id audience 的 token
 转发给 Audit Governance、Aero IM 或 Aero Vault。
 
-当前 Web 保留16个入口，仅 Operation 路由在原 shell 准入后延迟加载页面代码，不新增后端请求契约。
+当前 Web 保留 16 个入口。Operations、审计台账和 Callback 治理在通过控制台准入后加载页面代码。
 代码加载中/失败单独显示；15秒未完成使用固定错误，不展示原始 import URL/诊断，不自动重试或执行命令。
 此显示期限不取消浏览器 import；迟到代码仍服从当前 route/client/身份 remount，不能借代码缓存恢复 grant。
 已准入精确页面的能力重查保留规则不变，报告不可用时原动作仍暂停。失败不清原意图指针或授权换键重发，
 显式刷新后仍按原 ID/键恢复。部署须验证 index/chunk 配套及旧会话资源可达；本地产物分离不代表浏览器或性能验收。
 
-## D13-A 有界审计核验后端（尚无控制台交付）
+## 固定链头的有界审计核验
 
 新增 `GET /v1/audit/verify-page` 和 `AuditLedgerService.VerifyAuditChainPage`。
 首次精确 source/partition + 可选 limit（默认50，最大100）；后续原样 opaque cursor，
@@ -38,7 +38,9 @@ HTTP 所有 sequence/count 使用规范十进制字符串，不能 Number/float6
 更早 caller deadline 优先，进入 service/append 不续期，无 caller deadline 也有界。
 权限依赖错误为 `audit.authorization_unavailable`/503（gRPC Unavailable），仍保留两层当前权限检查；
 审计失败/超时为 `audit.ingest_failed`/503/Unavailable，不返回页或 verified，也不把取消当回滚或自动重试。
-旧 `/audit/verify`、Anchor 和现有 Web 行为不变；不代表实时全库/MVCC跨页快照、WORM或生产合规。
+审计事实详情以当前会话租户和原事实为范围。首请求从原 `partition_key` 移除当前租户的一个精确前缀；续页只发送原 cursor。每页由用户显式发起。控制台检查返回范围、精确序号、固定链头和页间连续性，分别呈现进行中、已核验、空分区和错误。
+只有服务端确认到达固定链头且核验通过时，页面才显示成功。能力复查期间停止在途读取并隐藏进度，同一会话重新获准后可显式继续原游标。关闭详情、切换会话或读到明确拒绝时清除进度。游标只保存在当前详情的内存中，失效后从第一页重新开始。旧 `/audit/verify` 与 Anchor 保留兼容契约。
+跨页数据变化、外部 WORM、保留与 Legal Hold 需要独立核对。
 完整边界与错误见 [audit-chain-verification](../contracts/audit-chain-verification.md)。
 
 ## 登录与请求上下文
@@ -162,6 +164,9 @@ MFA 密钥、会话令牌或其他凭据；身份验证和授权写操作必须�
 
 `consistency=eventual` 只读本地投影；`bounded` 和 `strong` 会在有界 deadline 内刷新指定源，不能保证跨源
 事务一致性。源服务不可用时，其他源仍可返回。
+配置了 `account.dataset_freshness_budgets` 的数据集采用该默认年龄上限，`max_age` 可以缩短该上限。未配置的数据集继续采用默认五分钟或显式 `max_age`。有界刷新基于同一状态、同步年龄和到期规则决定是否调用来源，能力报告采用每项默认预算。
+活动续页要求 `eventual`，显式传入 `bounded` 或 `strong` 时返回 `activity.invalid_consistency`。刷新来源后应从新的第一页读取。
+活动行仅发布 `event_id`、`occurred_at`、`source`、`event_type`、`status` 和 `operation_id`。服务端省略无效可选值，保留有效游标的原值。无效 `event_id` 使本页返回 `activity.projection_invalid`。
 
 ## 账户管理和异步任务
 
@@ -190,6 +195,7 @@ POST /v1/me/erase
 GET  /v1/sync/jobs?limit=&cursor=
 GET  /v1/sync/jobs/:id
 POST /v1/sync/jobs/:id/reconcile
+GET  /v1/sync/jobs/:id/projection-visibility
 GET  /v1/sync/jobs/:id/export/download
 POST /v1/operations
 GET  /v1/operations/:id
@@ -201,6 +207,17 @@ GET  /v1/audit/operations/:id
 同步、导出、删除和跨源命令均为异步任务或 Operation。客户端按 `job_id`/`operation_id` 轮询，展示
 `completed`、`partially_completed`、`failed` 等终态及 `unknown` 不确定状态；`unknown` 不能自动当作失败重试，必须等待
 对账或人工确认。Sync Job 与 Operation 的 `reconcile` POST 都使用 `Idempotency-Key`；结果不确定时保留原键，Web 仅在采用匹配原任务的回执后才清本次键，下一次人工对账再创建新键。Operation `run` 复用稳定键。
+Operation 和 Sync Job 的 HTTP/gRPC 入口均需要完整 Snaplink 声明，包括 issuer、audience、有效期、subject、tenant 和 client。缺失声明在进入任务服务前返回 401 或 Unauthenticated。HTTP 任务保留原写入代次和陈旧读取提示。
+同步或对账成功确认原回执后，逐源结果可以包含本地 `application_outcome`。已知值包括 `applied`、`stale_ignored`、`incomplete` 和 `reconciled`。来源完整性由 `complete` 表示，当前投影能否看到该任务写入需要另外核验。
+
+### 当前本地投影核对
+
+启用 `account.sync_projection_visibility` 后，服务校验迁移 `000076`，并在当前会话能力报告中公布 `account.projection_visibility.read`。该能力使用 Snaplink 的当前 `source.sync` 授权。每次显式 GET 重验完整声明和直接授权，精确匹配原发起者、租户、该 Snaplink 身份绑定的本人账户与原同步或对账任务。目标不存在、越界或账户已停用时返回 404。
+
+`data` 包含原 `job_id`、数据库观测时间 `observed_at`、`status` 和 `items`。每个来源只使用最新尝试中已解析且与原请求哈希一致的封存回执。回执及账户目录都需要匹配当前主区域和写入纪元。每项仅含 `source`、`dataset`、`execution_attempt` 和 `state`。`current` 表示该行的私有 ID 和修订号仍与回执一致，`changed` 表示之后已改写或替换，`missing` 表示核对时该本地行已不存在。没有可核实证据时返回 `unverified` 和空数组。旧任务或最新尝试未解析时无法借用旧回执。
+
+同一事务读取并提交脱敏的 `sync.projection_visibility.read` 审计事实，审计失败时返回 503。响应使用 `Cache-Control: no-store`。观察只覆盖记录到的本地写入及对应数据库读视图。来源完整性、新鲜度、跨区域可见性和来源当前授权各自独立。
+
 Web 的原任务 GET 在初次读取、显式刷新和原有轮询时核对响应根级 `job_id`/`operation_id` 与原请求 ID 的精确字符串相等，
 并要求根级 `status` 为下述对应 family 的精确字符串。不以 `id` 别名、另一任务类型字段、嵌套 ID/状态或类型强转代替。
 缺失、错目标、非字符串、未知或跨 family 状态以固定 `response.invalid` 拒绝整份回应，不展示被拒内容、清原键/回执或触发命令。
@@ -253,8 +270,22 @@ Job/Operation 对账按钮和处理函数各自共享本地门禁：原详情读
 下载 handler 的成功与错误响应均 `Cache-Control: no-store`，不声称覆盖上游代理/鉴权中间件生成的响应。
 三秒不是全下载/对象 IO 期限，也不能硬中断忽略取消的依赖（迟到允许仍拒绝），不是 policy version/session 或分布式事务证明。
 最终本地下载准入与擦除共用事务锁；一次性下载的指针消费与成功审计原子提交，删除不确定时保留内部清理检查点。
-一次性响应丢失后不能保证再次下载成功。擦除前已获准的响应仍可能随后到达，无法撤回已经发送的字节；
+一次性响应丢失后不能保证再次下载成功。擦除前已获准的响应仍可能随后到达，无法撤回已经发送的字节。
 这些本地屏障不等于跨区域擦除、源删除证明或 Legal Hold 验收。
+
+控制台的下载请求声明 `max_bytes=67108864`。服务端在一次性指针消费和成功读取审计前核对实际 JSON 响应尺寸。
+超过上限返回 `409 export.download_limit_exceeded`，原指针和有效期保持可用。控制台仍独立限制响应头和实际读取字节。
+所有 API 实例先升级并支持该参数，再提高服务端导出上限。未返回确定结果时仍按原有未知结果处理。
+
+### 待对账任务
+
+`GET /v1/task-exceptions` 查询当前已验证调用者在当前租户的 `unknown` 任务。`kind` 选择 `sync_job` 或 `operation`，`from` 包含、`to` 不包含，匹配任务的创建时间。两个 RFC3339 边界必填，间隔最多 24 小时。`limit` 默认 50、最多 100，`cursor` 使用上次成功页返回的原 ID。
+
+默认响应只包含原任务 ID、类型、`unknown`、创建时间和更新时间。查询先检验所选时间窗口的候选量，超过 4,096 项返回 `task_exceptions.window_too_dense`，界面要求缩小窗口。空页、正常页和过密窗口都记录脱敏读取审计。查询或审计失败时不采用新页。
+
+显式使用 `kind=operation&class=authorization_blocked` 可读取原状态为 `requested` 或 `waiting`、且持久化错误码为 `operation.authorization_denied` 或 `operation.authorization_unavailable` 的自有操作。该模式额外返回批准的 `error_code`。继续同一查询时使用返回的 `authorization_blocked:<UUID>` 游标，两个模式的游标不可互换。读取审计记录所选模式。列表只提供定位原操作所需的信息，当前动作资格由原详情及操作接口核验。
+
+控制台在任务页和操作页显式查询，编辑草稿后仍按原已提交时间窗和游标分页。打开一行时进入原任务详情，由其现有接口读取当前状态并检查操作资格。列表是本次时间范围内的本地观察，状态可能随执行器并发变化。
 
 ### Web 原回执导航
 
@@ -283,6 +314,8 @@ Hash 解析逐参数解码并拒绝额外/重复字段、任意返回站点、�
 ### Web 任务结果的业务映射
 
 原 `GET /sync/jobs/:id` 详情优先显示中文状态、目标账户/租户、原 `request.datasets` 范围与时间，不推算百分比。Sync/Reconcile/Erase 只为该范围的已注册来源映射 `result.sources[source]` 的明确状态，以及摘要 `count/complete/skipped_datasets`、对账 `drift_count/repaired_count/outcome` 或擦除 `source_operation_id` 和固定形状结果码；不展开嵌套来源载荷。缺项明确未报告，不能推断未执行，单源投影条数不是资源总数。
+
+新对账结果的 `drift_count` 比较调用前的本地投影与同源摘要已覆盖的数据集。只有完整摘要中的覆盖遗漏才计入差异。`stale_ignored` 和 `incomplete` 结果的 `repaired_count` 为 0。字段缺失表示已提交修复数未报告。历史结果保留原记录。
 
 账户导出只读取 safe result 现有的 `dataset_count/source_count/membership_count`（投影条数/来源引用/成员关系引用）、`missing_datasets/complete/coverage_complete/traversal_complete`、`generated_at/expires_at`。`completed` 与数据覆盖/可用性独立，不完整有显著警告；可用也可能陈旧，不是跨源同一时点。元数据没有逐来源区域/版本/新鲜度，不编造，原明细仍只在制品。审计导出单独映射 `event_count/truncated`，无截断字段不默认完整，无数据集覆盖推断或自动续批。数值仅非负安全整数，缺失不补零；范围列表最多11个唯一 registry 名称，未知字段不进入业务视图，原 JSON 仅保留默认折叠的脱敏诊断。
 
@@ -441,12 +474,20 @@ GET  /v1/admin/bans?limit=&cursor=
 POST /v1/admin/bans
 DELETE /v1/admin/bans/:uid
 GET  /v1/admin/callback-subscriptions
+GET  /v1/admin/callback-subscriptions/:id/delivery-state
+PATCH /v1/admin/callback-subscriptions/:id/delivery-state
 GET  /v1/admin/callback-subscriptions/:id/deliveries?status=&limit=&cursor=
 GET  /v1/admin/callback-subscriptions/:id/deliveries/:delivery_id
 POST /v1/admin/callback-subscriptions
 DELETE /v1/admin/callback-subscriptions/:id
 POST /v1/admin/callback-subscriptions/deliveries/:id/replay
 ```
+
+启用 `callback.subscription_delivery_control` 后，订阅所有者可以显式读取和修改本地投递状态。服务校验完整声明和精确租户，并向 Snaplink 复核当前 `callback.manage`。每次读取或写入与对应脱敏审计事实同事务提交。
+
+成功响应的 `data` 含 `subscription_id`、`paused` 和正 int64 十进制字符串 `revision`，使用 `Cache-Control: no-store`。PATCH 发送明确的 `paused` 布尔值及刚读取的 `expected_revision`。状态改变时递增修订号。版本冲突返回 `callback.delivery_control_conflict`；客户端显式重读原订阅后才能再确认。版本正确且目标状态已生效时，返回现有状态并记录本次操作。
+
+暂停保留已排队及随后入队的事件。领取时读取订阅修订号，worker 在处理端点前和进入 HTTP 传输前复核。状态发生变化的旧领取等原租约失效后重新参与调度。此前已获准的请求继续按原租约记账。启用管理操作前需要完成迁移 `000077` 并让所有发送进程重启到匹配版本。
 
 Legal Hold 列表成功回应必须包含根级 `data.holds` 对象数组；空数组有效。
 缺失/非数组列表或任一非对象成员以固定 `response.invalid` 整份拒绝，不过滤坏行、补默认空页或回显被拒内容。
@@ -491,6 +532,9 @@ Legal Hold 解除对话框和原 `runCommand` 处理函数还要求当前确认�
 远端回应、端点、ciphertext 或 worker 标识。status 过滤仅支持 pending/delivering/success/dead_letter，
 降序 UUID keyset，默认20/max100（Web50），无隐含全量扫描/自动轮询。页面与 worker 可并发，非全局时点或完整历史。
 HTTP no-store；gRPC `ListCallbackDeliveries`/`GetCallbackDelivery` 使用同一个服务与权限映射。
+
+`GET /v1/admin/callback-deliveries/dead-letters` 跨当前调用者在当前租户拥有的订阅查询死信，只接受 `limit` 和降序 UUID `cursor`，默认50、最多100。接口复核当前 `callback.manage`，读取和脱敏审计同事务完成。工作列表可独立于订阅列表读取，空页说明本次查询没有可见死信。查看一行会按原订阅和 Delivery ID 重新读取现状，重放仍由原持久预览和确认路径处理。列表会与 worker 并发变化，排队结果在原回执中查看。
+
 元数据新增正整数 `revision`（所有本地 UPDATE 递增，非因果水位）。新预览计划为
 `{kind:"callback_replay",datasets:[],callback:{subscription_id,delivery_id,event_id,revision,lease_generation}}`，
 仅绑定原发起者自己的 active canonical account、原订阅和投递；仍需当前直接 `callback.manage`。

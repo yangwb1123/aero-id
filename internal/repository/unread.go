@@ -28,7 +28,7 @@ func NewUnreadCounter(db *gorm.DB) *UnreadCounter {
 	return &UnreadCounter{db: db}
 }
 
-// incrementMsg adds delta to the message counter for uid. Use +1 for new
+// IncrementMsg adds delta to the message counter for uid. Use +1 for new
 // messages, -1 for marking read.
 func (c *UnreadCounter) IncrementMsg(ctx context.Context, tx *gorm.DB, uid string, delta int64) error {
 	return c.increment(ctx, tx, uid, "msg_count", delta)
@@ -42,18 +42,24 @@ func (c *UnreadCounter) IncrementNotif(ctx context.Context, tx *gorm.DB, uid str
 // increment is a generic helper that adds delta to the named column, creating
 // the row if it does not exist.
 func (c *UnreadCounter) increment(ctx context.Context, tx *gorm.DB, uid, column string, delta int64) error {
-	// Upsert: insert with default 0, then add delta using the EXCLUDED row to
-	// reference the inserted values.
-	expr := fmt.Sprintf("%s = COALESCE(unread_counts.%s, 0) + ?", column, column)
+	row := &UnreadCountRow{UID: uid}
+	if column == "msg_count" {
+		row.MsgCount = max(delta, 0)
+	} else {
+		row.NotifCount = max(delta, 0)
+	}
+	// The conflict update uses the existing row and the requested delta.
+	// The other counter and any concurrent increments survive the update.
+	count := clause.Column{Table: row.TableName(), Name: column}
 	return tx.WithContext(ctx).
 		Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "uid"}},
 			DoUpdates: clause.Assignments(map[string]any{
-				column:       gorm.Expr(expr, delta),
+				column:       gorm.Expr("GREATEST(? + ?, 0)", count, delta),
 				"updated_at": gorm.Expr("now()"),
 			}),
 		}).
-		Create(&UnreadCountRow{UID: uid}).Error
+		Create(row).Error
 }
 
 // ReadMsgCounter returns the materialized message unread count for uid.

@@ -74,7 +74,7 @@ func TestTaskActionHTTPReturnsCanonicalRootReceiptID(t *testing.T) {
 				JobType: domain.SyncJobExport, Status: domain.SyncJobUnknown,
 			}}
 			engine := gin.New()
-			routes := httpapi.Routes{Auth: engine.Group("/v1")}
+			routes := httpapi.Routes{ControlPlaneTasks: engine.Group("/v1")}
 			httpapi.NewOperationHandler(operations).RegisterRoutes(routes)
 			httpapi.NewSyncJobHandler(jobs, nil).RegisterRoutes(routes)
 			path, field, other, method := "/v1/operations/", "operation_id", "job_id", "reconcile"

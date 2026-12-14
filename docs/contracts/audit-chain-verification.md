@@ -3,7 +3,7 @@
 新增后端 `GET /v1/audit/verify-page` 与
 `/aero_id.v1.AuditLedgerService/VerifyAuditChainPage`；不改变旧
 `GET /audit/verify`、Anchor、既有哈希规范或 Go `AuditLedgerService` 四方法。
-不是 D13 控制台、全库实时快照、WORM 证书或生产合规验收。
+控制台从原审计事实进入有界分区工作流，见 [控制台契约](../clients/aero-account-console-contract.md#固定链头的有界审计核验)。全库实时快照、WORM 证书和生产合规验收超出本接口的证据范围。
 
 ## 请求
 

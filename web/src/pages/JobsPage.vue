@@ -10,6 +10,7 @@ import PagedRecordTable from "../components/PagedRecordTable.vue";
 import PageError from "../components/PageError.vue";
 import PageHeader from "../components/PageHeader.vue";
 import PageLoading from "../components/PageLoading.vue";
+import TaskExceptions from "../components/TaskExceptions.vue";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { useCapabilities } from "../hooks/capabilityContext";
 import { useAccountScope } from "../hooks/accountContext";
@@ -169,6 +170,7 @@ const sourceUnavailable = computed(
         无能力/账户上下文不放行；旧直接创建的未确认键阻断新预览，旧服务端预览仅能以原键和原范围恢复。创建回执不代表远端完成或投影可见。
       </p>
     </IrisCard>
+    <TaskExceptions :client="client" kind="sync_job" @open="openJob" />
     <IrisCard variant="outline">
       <div
         class="jobs-list-table"

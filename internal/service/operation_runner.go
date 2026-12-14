@@ -322,7 +322,7 @@ func (r *connectorOperationRunner) sync(ctx context.Context, operation *domain.O
 	if err != nil {
 		return "", nil, err
 	}
-	summary, err := client.Summary(ctx, request)
+	summary, err := client.Summary(connector.WithBackgroundSummary(ctx), request)
 	if err != nil {
 		return "", nil, err
 	}

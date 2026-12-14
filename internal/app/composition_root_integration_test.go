@@ -99,6 +99,8 @@ func bootConfigFromShippedFile(t *testing.T) (*config.Config, *gorm.DB) {
 	}
 	bd := newBootDatabase(t)
 	cfg.Database = bd.cfg
+	cfg.Server.HTTP.Host = "127.0.0.1"
+	cfg.Server.HTTP.Port = 0
 	cfg.Server.GRPC.Host = "127.0.0.1"
 	cfg.Server.GRPC.Port = 0
 	cfg.Storage.Local.Root = t.TempDir()

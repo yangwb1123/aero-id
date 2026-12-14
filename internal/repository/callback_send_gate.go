@@ -20,15 +20,20 @@ func (r *callbackRepo) CheckDeliverySend(ctx context.Context, delivery *domain.C
 	if !validCallbackSendClaim(delivery, worker) {
 		return ErrCallbackDeliverySendIneligible
 	}
-	var eligible bool
-	err := r.db.WithContext(ctx).Raw(`SELECT EXISTS (
+	query := `SELECT EXISTS (
 		SELECT 1 FROM callback_deliveries d JOIN callback_subscriptions s ON s.id = d.subscription_id
 		WHERE d.id = ? AND d.subscription_id = ? AND d.event_id = ? AND d.action = ? AND d.attempt = ?
 		AND d.status = 'delivering' AND d.lease_owner = ? AND d.lease_generation = ?
 		AND d.lease_until = ? AND d.lease_until > clock_timestamp()
-		AND s.owner_uid = ? AND s.tenant_id = ? AND s.enabled = true AND s.verified = true
-	)`, delivery.ID, delivery.SubscriptionID, delivery.EventID, delivery.Action, delivery.Attempt,
-		worker, delivery.LeaseGeneration, delivery.LeaseUntil, delivery.OwnerUID, delivery.TenantID).Scan(&eligible).Error
+		AND s.owner_uid = ? AND s.tenant_id = ? AND s.enabled = true AND s.verified = true`
+	args := []any{delivery.ID, delivery.SubscriptionID, delivery.EventID, delivery.Action, delivery.Attempt,
+		worker, delivery.LeaseGeneration, delivery.LeaseUntil, delivery.OwnerUID, delivery.TenantID}
+	if r.subscriptionDeliveryControl {
+		query += " AND s.delivery_paused_at IS NULL AND s.delivery_control_revision = ?"
+		args = append(args, delivery.SubscriptionDeliveryRevision)
+	}
+	var eligible bool
+	err := r.db.WithContext(ctx).Raw(query+")", args...).Scan(&eligible).Error
 	if err != nil {
 		return err
 	}

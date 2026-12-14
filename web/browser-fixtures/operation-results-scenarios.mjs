@@ -61,6 +61,9 @@ export async function runOperationResultScenarios({
     "步骤失败",
     "已跳过",
     "im-original-operation",
+    "摘要回应完整性",
+    "本地应用回执",
+    "本次结果在当前投影中的可见性未核验",
   ])
     assert(partial.includes(text));
   assert(!partial.includes("100%") && !partial.includes("全部成功"));

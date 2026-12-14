@@ -19,6 +19,8 @@ import {
 } from "./components/commandTestFixtures";
 
 type Gate = ReturnType<typeof deferred<void>>;
+const protectedRoutes = ["admin-governance", "compliance", "replays"] as const;
+type ProtectedRoute = (typeof protectedRoutes)[number];
 const controls = vi.hoisted(() => ({
   auth: undefined as unknown as AuthState,
   config: undefined as unknown as PlatformConfig,
@@ -28,6 +30,12 @@ const controls = vi.hoisted(() => ({
   code: undefined as unknown as Gate,
   load: vi.fn(),
   mounts: [] as { client: unknown; id?: string; report?: CapabilityReport }[],
+  protectedLoads: [] as ProtectedRoute[],
+  protectedMounts: [] as {
+    route: ProtectedRoute;
+    client: unknown;
+    report?: CapabilityReport;
+  }[],
   adoptedIDs: [] as (string | undefined)[],
   clients: [] as {
     getCapabilities: ReturnType<typeof vi.fn>;
@@ -58,20 +66,13 @@ vi.mock("./pages/JobsPage.vue", () => ({ default: placeholder("jobs") }));
 vi.mock("./pages/AdminAccountsPage.vue", () => ({
   default: placeholder("admin-accounts"),
 }));
-vi.mock("./pages/AdminGovernancePage.vue", () => ({
-  default: placeholder("admin-governance"),
-}));
 vi.mock("./pages/MigrationPage.vue", () => ({
   default: placeholder("migration"),
 }));
 vi.mock("./pages/AuditPage.vue", () => ({ default: placeholder("audit") }));
-vi.mock("./pages/CompliancePage.vue", () => ({
-  default: placeholder("compliance"),
-}));
 vi.mock("./pages/CallbacksPage.vue", () => ({
   default: placeholder("callbacks"),
 }));
-vi.mock("./pages/ReplaysPage.vue", () => ({ default: placeholder("replays") }));
 vi.mock("./pages/ServiceLinksPage.vue", () => ({
   default: placeholder("services"),
 }));
@@ -192,6 +193,38 @@ function deferred<T = void>() {
     },
   };
 }
+
+function protectedPageModule(route: ProtectedRoute) {
+  return async () => {
+    controls.protectedLoads.push(route);
+    await controls.code.promise;
+    const { useCapabilities } = await import("./hooks/capabilityContext");
+    return {
+      __esModule: true,
+      default: defineComponent({
+        props: { client: Object },
+        setup(props) {
+          controls.protectedMounts.push({
+            route,
+            client: props.client,
+            report: useCapabilities()?.(),
+          });
+          return () => h("div", { "data-page": route }, route);
+        },
+      }),
+    };
+  };
+}
+
+function mockProtectedPages(): void {
+  vi.doMock(
+    "./pages/AdminGovernancePage.vue",
+    protectedPageModule("admin-governance"),
+  );
+  vi.doMock("./pages/CompliancePage.vue", protectedPageModule("compliance"));
+  vi.doMock("./pages/ReplaysPage.vue", protectedPageModule("replays"));
+}
+
 const apps: ReturnType<typeof createApp>[] = [];
 const originalKeys = JSON.stringify({ original: "retained-intent-pointer" });
 const otherID = "01800000-0000-7000-8000-000000000099";
@@ -227,6 +260,8 @@ beforeEach(() => {
   controls.load.mockClear();
   controls.clients.length = 0;
   controls.mounts.length = 0;
+  controls.protectedLoads.length = 0;
+  controls.protectedMounts.length = 0;
   controls.adoptedIDs.length = 0;
   window.history.replaceState(null, "", "#/overview");
   sessionStorage.clear();
@@ -235,6 +270,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(() => Promise.reject(new Error("unexpected fetch"))),
   );
+  mockProtectedPages();
   vi.doMock("./pages/OperationsPage.vue", async () => {
     controls.load();
     await controls.code.promise;
@@ -356,6 +392,7 @@ describe("Operation page async loading in the actual shell", () => {
     ]);
     expect(root.querySelector('[data-page="overview"]')).not.toBeNull();
     expect(controls.load).not.toHaveBeenCalled();
+    expect(controls.protectedLoads).toEqual([]);
   });
   it("waits for code only after admission, then passes the exact deep link and client", async () => {
     window.history.replaceState(null, "", `#/operations/${testReceiptID}`);
@@ -588,3 +625,110 @@ describe("Operation page async loading in the actual shell", () => {
     expect(root.querySelector('[data-page="operations"]')).toBeNull();
   });
 });
+
+describe.each(protectedRoutes)(
+  "protected %s page in the actual shell",
+  (route) => {
+    const selector = `[data-page="${route}"]`;
+
+    it("loads an authorized deep link only after publication of the current report", async () => {
+      window.history.replaceState(null, "", `#/${route}`);
+      const report = deferred<CapabilityReport>();
+      controls.readReport = () => report.promise;
+      const { root, errors } = await mount();
+      expect(controls.protectedLoads).toEqual([]);
+      expect(root.querySelector(selector)).toBeNull();
+
+      report.resolve(controls.report);
+      await settle();
+      expect(controls.protectedLoads).toEqual([route]);
+      expect(root.textContent).toContain("正在加载页面代码");
+      expect(root.querySelector(selector)).toBeNull();
+      controls.code.resolve();
+      await settle();
+      expect(errors).toEqual([]);
+      expect(controls.protectedMounts).toEqual([
+        { route, client: controls.clients[0], report: controls.report },
+      ]);
+    });
+
+    it.each(["denied", "mismatched tenant"])(
+      "blocks the initial %s deep link before import",
+      async (reason) => {
+        window.history.replaceState(null, "", `#/${route}`);
+        if (reason === "denied") deny();
+        else controls.account.tenant_id = "other-tenant";
+        const { root } = await mount();
+        expect(root.textContent).toContain("当前页面不可用");
+        expect(controls.protectedLoads).toEqual([]);
+        expect(controls.protectedMounts).toEqual([]);
+      },
+    );
+
+    it("reports a safe code-load failure and checks admission again after an explicit reload", async () => {
+      window.history.replaceState(null, "", `#/${route}`);
+      const failed = await mount(true);
+      const failure = new Error("private deployment URL or chunk diagnostic");
+      controls.code.reject(failure);
+      await settle();
+      expect(failed.root.textContent).toContain("页面代码加载失败");
+      expect(failed.root.textContent).toContain("请显式刷新页面");
+      expect(failed.root.textContent).not.toContain(failure.message);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      expect(controls.protectedLoads).toEqual([route]);
+      expect(controls.protectedMounts).toEqual([]);
+
+      failed.app.unmount();
+      apps.splice(apps.indexOf(failed.app), 1);
+      vi.resetModules();
+      mockProtectedPages();
+      controls.code = deferred();
+      const report = deferred<CapabilityReport>();
+      controls.readReport = () => report.promise;
+      const retried = await mount(true);
+      expect(controls.protectedLoads).toEqual([route]);
+      expect(window.location.hash).toBe(`#/${route}`);
+      expect(controls.clients[0].cancelPendingReads).toHaveBeenCalledOnce();
+      report.resolve(controls.report);
+      await settle();
+      expect(controls.protectedLoads).toEqual([route, route]);
+      controls.code.resolve();
+      await settle();
+      expect(retried.errors).toEqual([]);
+      expect(retried.root.querySelector(selector)).not.toBeNull();
+      expect(controls.protectedMounts).toEqual([
+        { route, client: controls.clients[1], report: controls.report },
+      ]);
+    });
+
+    it("never mounts the late page from the old tenant or a new confirmed denial", async () => {
+      window.history.replaceState(null, "", `#/${route}`);
+      const { root } = await mount(true);
+      controls.account = { account_id: otherID, tenant_id: "tenant-b" };
+      const report = deferred<CapabilityReport>();
+      controls.readReport = () => report.promise;
+      controls.auth.session = {
+        ...controls.auth.session!,
+        accessToken: "new-test-session",
+      };
+      await settle();
+      expect(controls.clients).toHaveLength(2);
+      expect(controls.clients[0].cancelPendingReads).toHaveBeenCalledOnce();
+      controls.code.resolve();
+      await settle();
+      expect(controls.protectedMounts).toEqual([]);
+      deny();
+      report.resolve({
+        ...controls.report,
+        account_id: otherID,
+        tenant_id: "tenant-b",
+      });
+      await settle();
+      expect(root.querySelector(selector)).toBeNull();
+      expect(root.textContent).toContain("当前页面不可用");
+      expect(controls.protectedLoads).toEqual([route]);
+      expect(controls.protectedMounts).toEqual([]);
+    });
+  },
+);

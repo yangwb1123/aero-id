@@ -96,7 +96,7 @@ func TestSummaryTargetBindingUsesAuthoritativeVaultIdentityAcrossServicePaths(t 
 		result := &domain.AggregateOverview{SourceErrors: map[string]string{}}
 		held := *authoritative
 		loader.mutate = func() { held = *caller }
-		svc.refreshSource(ctx, &held, connector.SourceAeroVault, client, datasets, result, &sync.Mutex{})
+		svc.refreshSource(ctx, &held, connector.SourceAeroVault, client, datasets, domain.ConsistencyStrong, result, &sync.Mutex{})
 		if client.calls.Load() != 1 || app.calls.Load() != 1 {
 			t.Fatalf("source/application calls = %d/%d, want 1/1", client.calls.Load(), app.calls.Load())
 		}
@@ -189,7 +189,7 @@ func TestBoundServicePathsRejectMismatchedAuthoritativeAccountsWithoutSourceCall
 		client := &bindingConnector{source: connector.SourceAeroVault}
 		result := &domain.AggregateOverview{SourceErrors: map[string]string{}}
 		svc := &aggregationService{authoritativeAccounts: &bindingLoader{account: wrong}, application: &bindingApplication{}}
-		svc.refreshSource(context.Background(), requested, connector.SourceAeroVault, client, datasets, result, &sync.Mutex{})
+		svc.refreshSource(context.Background(), requested, connector.SourceAeroVault, client, datasets, domain.ConsistencyStrong, result, &sync.Mutex{})
 		if result.SourceErrors[string(connector.SourceAeroVault)] != "source.target_binding_invalid" || client.calls.Load() != 0 {
 			t.Fatalf("result=%v source calls=%d", result.SourceErrors, client.calls.Load())
 		}

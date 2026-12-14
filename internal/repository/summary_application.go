@@ -120,38 +120,44 @@ func (r *accountSummaryApplication) applyPrepared(ctx context.Context, request d
 
 func applySummaryTransaction(tx *gorm.DB, request domain.SummaryApplicationRequest,
 	plan summaryApplicationPlan) (domain.SummaryApplicationResult, error) {
-	appliedAt := time.Now().UTC()
-	decision, err := summaryReceiptDecisionTx(tx, request, plan)
+	result, err := applySummaryChangesTx(tx, request, plan, nil)
 	if err != nil {
 		if isSummaryValidationError(err) {
 			return domain.SummaryApplicationResult{}, rollbackValidationTx(tx, err)
 		}
 		return domain.SummaryApplicationResult{}, summaryRolledBackTx(tx, err)
 	}
-	if decision.stale {
-		if err := tx.Commit().Error; err != nil {
-			return domain.SummaryApplicationResult{}, summaryCommitUnknown(err)
-		}
-		return summaryStaleResult(), nil
-	}
-	if err := applySummaryProjectionTx(tx, request, decision.decisions, appliedAt); err != nil {
-		return domain.SummaryApplicationResult{}, summaryRolledBackTx(tx, err)
-	}
-	if err := writeSummaryReceiptsTx(tx, request, plan, decision, appliedAt); err != nil {
-		return domain.SummaryApplicationResult{}, summaryRolledBackTx(tx, err)
-	}
 	if err := tx.Commit().Error; err != nil {
 		return domain.SummaryApplicationResult{}, summaryCommitUnknown(err)
+	}
+	return result, nil
+}
+
+func applySummaryChangesTx(tx *gorm.DB, request domain.SummaryApplicationRequest, plan summaryApplicationPlan,
+	refs *[]domain.SummaryMaterializationRef) (domain.SummaryApplicationResult, error) {
+	appliedAt := time.Now().UTC()
+	decision, err := summaryReceiptDecisionTx(tx, request, plan)
+	if err != nil {
+		return domain.SummaryApplicationResult{}, err
+	}
+	if decision.stale {
+		return summaryStaleResult(), nil
+	}
+	if err := applySummaryProjectionTx(tx, request, decision.decisions, appliedAt, refs); err != nil {
+		return domain.SummaryApplicationResult{}, err
+	}
+	if err := writeSummaryReceiptsTx(tx, request, plan, decision, appliedAt); err != nil {
+		return domain.SummaryApplicationResult{}, err
 	}
 	return summaryAppliedResult(request, decision), nil
 }
 
 func applySummaryProjectionTx(tx *gorm.DB, request domain.SummaryApplicationRequest,
-	decisions summaryFenceDecisions, appliedAt time.Time) error {
+	decisions summaryFenceDecisions, appliedAt time.Time, refs *[]domain.SummaryMaterializationRef) error {
 	if !summaryApplicationComplete(request) || !decisions.hasProjectionWork() {
 		return nil
 	}
-	if err := upsertSummarySnapshotsTx(tx, request, decisions, appliedAt); err != nil {
+	if err := upsertSummarySnapshotsTx(tx, request, decisions, appliedAt, refs); err != nil {
 		return err
 	}
 	if err := upsertSummarySourcesTx(tx, request, decisions, appliedAt); err != nil {

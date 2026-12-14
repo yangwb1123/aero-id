@@ -79,6 +79,11 @@ that source, `config.Load` and the init preflight fail closed until the required
 credential is present. Secret values never belong in this repository or in the
 ConfigMap.
 
+The API and worker application containers reference the same required
+`export_encryption_key` as their preflight containers. Verify that both
+workloads have access to the configured regional object store so a worker
+can publish the artifact and the API can serve its authorized download.
+
 Each API and worker pod has a `preflight` init container using the same
 immutable image, ConfigMap, and Secret context as its application container.
 It runs before the application can bind a port, validates the full config and
@@ -190,8 +195,9 @@ of silently skipping the gate.
 
 ## Deployment and rollback sequencing
 
-Apply the shipped migration set through `000075`. The server's guarded semantic
-minimum is now `000075`: `000071` adds command request binding, `000072` adds durable
+Apply the shipped migration set through `000077` for an upgrade to this release.
+The required baseline with both optional management features disabled is `000075`.
+`000071` adds command request binding, `000072` adds durable
 caller-bound command intents, and `000073` adds audited unexecuted-preview withdrawal
 and immutable terminal guards. `000074` adds Callback subscription/UUID and
 subscription/status/UUID keyset indexes, not a new authority or retention policy;
@@ -211,6 +217,82 @@ expiry does not authorize deletion or remove retention/Legal Hold requirements. 
 starts. The migration is additive but rollout is intentionally quiesced: an old
 relay ignores `next_attempt_at`, while a new relay must never share a queue with
 it.
+
+`000076` adds the local snapshot revision trigger and append-only application
+receipts. Existing snapshots have no revision until a later write. Enable
+`account.sync_projection_visibility` only after migration verification and with
+the matching API, worker and Web release. Startup and `migrate verify` check
+the actual trigger and receipt constraints when the flag is enabled.
+The down migration refuses to drop existing receipts.
+
+`000077` adds a separate per-subscription send pause and an all-writer
+subscription revision. Apply and verify it before rolling or restarting every
+API and worker sender. Processes started before migration may be running in
+legacy mode. Enable `callback.subscription_delivery_control` only after all
+senders run the matching release and have restarted against `000077`.
+Turning the management flag off retains enforcement on startup with this
+schema. Future events continue to enter the queue. Requests already admitted
+can still settle. The down migration refuses to proceed while a surviving
+subscription is paused or has advanced beyond its original revision.
+
+Each server process reserves both HTTP and gRPC listeners before starting
+workers. A port conflict aborts startup before any durable work is claimed.
+Use distinct ports within each pod and keep orchestration checks pointed at
+the deployment's actual listener ports.
+
+For database probes, `database.health_max_open_conns` can reserve connections
+from the existing per-process total. With the default zero reservation,
+readiness and degradation share the application's main pool. Set a positive
+limit below `database.max_open_conns` to give those probes independent
+capacity. Size the sum of process totals across API and worker replicas
+against the cell's PostgreSQL connection budget.
+
+### Optional API and worker roles
+
+Both shipped Deployments default to `combined`. Each process serves the
+business transports and runs its usual workers in that mode.
+`AERO_ID_APP_NODE_ROLE` can select `api` or `worker` in a release overlay.
+Set the same role for each pod's preflight and server containers. Both roles
+require the explicitly migrated regional database and shared S3 storage. Use
+the same storage namespace and export key on API and worker pods.
+
+- API processes serve the business HTTP and gRPC routes, including inline
+  Run and Reconcile. They keep the legacy outbox relay and its process-local
+  notifications and webhook path.
+- Worker processes serve only HTTP `/healthz`, `/readyz` and `/metrics`. They
+  run automatic Operation and Sync jobs, quota recovery, callback delivery and
+  audit publication, configured ingestion and replication, and retention and GC.
+  The pod probes target the worker's HTTP listener.
+
+Roll out the worker role first and check that it settles original queued work.
+Then roll out the API role. For rollback, first restore a healthy combined
+API capacity before scaling back dedicated workers. API and worker pods still
+share regional database and source capacity. Size their combined process caps
+for the replica limits. Legacy live SSE remains local to the relaying API process,
+with durable notification reads for recovery.
+
+### Optional framed audit exports
+
+Upgrade every API and worker reader while `AERO_ID_EXPORT_AUDIT_FRAMED_ARTIFACTS`
+is false. Set `AERO_ID_EXPORT_CIPHERTEXT_SPOOL_DIRECTORY` to an absolute path on a
+writable, node-local scratch volume for every API process. Mount the volume in
+the preflight and API containers when using the shipped read-only root filesystem.
+Preflight and the server verify that the volume supports private anonymous
+files at startup. Each API process holds at
+most two staged artifacts, reserving the original ciphertext sizes against
+twice the maximum encoded export size. At the default 64 MiB manifest limit,
+allow slightly more than 128 MiB per API process for ciphertext and filesystem
+overhead. Worker-only processes use no local spool.
+
+Enable `AERO_ID_EXPORT_AUDIT_FRAMED_ARTIFACTS` only after that reader rollout.
+All processes use the same existing export encryption key and object namespace.
+The flag applies to new audit artifacts and defaults to false. Disabling the
+flag stops new V2 writes. Keep compatible readers and the scratch mount until
+all original V2 artifacts and unresolved checkpoints have expired and been
+disposed of. The public download remains the original JSON attachment.
+Upgrade all API readers before raising the manifest limit above the console's
+64 MiB download budget. The updated console sends `max_bytes`, and the API
+checks it before consuming a one-time pointer.
 
 ### Forward rollout
 

@@ -25,19 +25,21 @@ type HTTPConfig struct {
 	OAuthAllowedHosts     []string
 	Timeout               time.Duration
 	MaxBodyBytes          int64
-	// MaxConcurrency is the legacy aggregate fallback. It is partitioned into
-	// query, command, and health pools so background work cannot consume the
-	// interactive summary pool.
-	MaxConcurrency        int
-	QueryMaxConcurrency   int
-	CommandMaxConcurrency int
-	HealthMaxConcurrency  int
-	MaxAttempts           int
-	RetryBackoff          time.Duration
-	TLSCAFile             string
-	TLSCertFile           string
-	TLSKeyFile            string
-	TLSServerName         string
+	// MaxConcurrency is the legacy aggregate fallback for query, command, and
+	// health pools. BackgroundQueryMaxConcurrency reserves part of the existing
+	// query capacity when nonzero.
+	MaxConcurrency                int
+	QueryMaxConcurrency           int
+	BackgroundQueryMaxConcurrency int
+	CommandMaxConcurrency         int
+	HealthMaxConcurrency          int
+	MaxAttempts                   int
+	RetryBackoff                  time.Duration
+
+	TLSCAFile     string
+	TLSCertFile   string
+	TLSKeyFile    string
+	TLSServerName string
 	// OAuth TLS settings are intentionally independent from the source
 	// transport trust profile. The token authority and Vault are different
 	// security boundaries and must not inherit one another's CA, SNI, or
@@ -80,6 +82,7 @@ type JSONSummaryConnector struct {
 	endpointURL           *url.URL
 	tokens                *oauthClientCredentials
 	queryPolicy           *sourceWorkloadPolicy
+	backgroundQueryPolicy *sourceWorkloadPolicy
 	commandPolicy         *sourceWorkloadPolicy
 	healthPolicy          *sourceWorkloadPolicy
 	targetAssertionSigner *accountSummaryTargetSigner
@@ -117,9 +120,14 @@ func NewJSONSummaryConnector(source Source, cfg HTTPConfig) (*JSONSummaryConnect
 		cfg.Metrics.ObserveSourceAuthCompatibility(source.String(), string(decision.Mode))
 	}
 	limits := workloadLimits(cfg)
+	var backgroundQueryPolicy *sourceWorkloadPolicy
+	if limits.backgroundQuery > 0 {
+		backgroundQueryPolicy = newSourceWorkloadPolicy(limits.backgroundQuery)
+	}
 	return &JSONSummaryConnector{source: source, cfg: cfg, client: client, endpointURL: cloneURL(endpoint), tokens: tokens,
-		queryPolicy: newSourceWorkloadPolicy(limits.query), commandPolicy: newSourceWorkloadPolicy(limits.command),
-		healthPolicy: newSourceWorkloadPolicy(limits.health), targetAssertionSigner: targetAssertionSigner,
+		queryPolicy: newSourceWorkloadPolicy(limits.query), backgroundQueryPolicy: backgroundQueryPolicy,
+		commandPolicy: newSourceWorkloadPolicy(limits.command),
+		healthPolicy:  newSourceWorkloadPolicy(limits.health), targetAssertionSigner: targetAssertionSigner,
 		testTargetRequest: cfg.testTargetRequest,
 	}, nil
 }
@@ -327,7 +335,7 @@ func validateHTTPConfigBounds(cfg HTTPConfig) error {
 	if cfg.RetryBackoff > maxSourceRetryBackoff {
 		return fmt.Errorf("source connector retry backoff must not exceed %s", maxSourceRetryBackoff)
 	}
-	return nil
+	return ValidateBackgroundQueryConcurrency(cfg.MaxConcurrency, cfg.QueryMaxConcurrency, cfg.BackgroundQueryMaxConcurrency)
 }
 
 // clampedSummaryConcurrency preserves the connector's historical default:
@@ -358,16 +366,20 @@ func (c *JSONSummaryConnector) Summary(ctx context.Context, req SummaryRequest) 
 			Code: "source.target_assertion_not_configured", Temporary: false}
 	}
 	started := time.Now()
-	release, err := c.begin(ctx, workloadQuery)
+	workload := c.summaryWorkload(ctx)
+	if workload == workloadBackgroundQuery {
+		// Queueing and any source attempts share one background call budget.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.cfg.Timeout)
+		defer cancel()
+	}
+	release, err := c.beginObserved(ctx, workload, "summary", started)
 	if err != nil {
-		if c.cfg.Metrics != nil {
-			c.cfg.Metrics.ObserveSourceCall(string(c.source), "summary", time.Since(started), err)
-		}
 		return nil, err
 	}
 	defer func() {
 		release()
-		c.finish(workloadQuery, resultErr)
+		c.finish(workload, resultErr)
 		if c.cfg.Metrics != nil {
 			c.cfg.Metrics.ObserveSourceCall(string(c.source), "summary", time.Since(started), resultErr)
 		}

@@ -78,6 +78,7 @@ function mountFlow(patch: JsonRecord = {}, childPatch: JsonRecord = {}) {
       if (url.pathname === "/v1/audit/export") return post();
       if (url.pathname === `${parentPath}/export/download`) {
         expect(url.searchParams.get("one_time")).toBe("true");
+        expect(url.searchParams.get("max_bytes")).toBe("67108864");
         return download();
       }
       if (url.pathname === `/v1/sync/jobs/${childID}`)

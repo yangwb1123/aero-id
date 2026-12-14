@@ -6,11 +6,17 @@ import {
 } from "./transport";
 import {
   callbackReadID,
+  parseCallbackDeadLetterPage,
   parseCallbackDelivery,
   parseCallbackDeliveryPage,
   type CallbackDelivery,
   type CallbackDeliveryStatusFilter,
 } from "./callbackDelivery";
+import {
+  readCallbackSubscriptionDeliveryState,
+  updateCallbackSubscriptionDeliveryState,
+  type CallbackSubscriptionDeliveryState,
+} from "./callbackDeliveryControl";
 
 export interface CallbackCreateInput {
   endpoint: string;
@@ -48,6 +54,30 @@ export class CallbackClient {
       nextCursor:
         typeof data.next_cursor === "string" ? data.next_cursor : undefined,
     };
+  }
+
+  getSubscriptionDeliveryState(
+    subscriptionID: string,
+    signal?: AbortSignal,
+  ): Promise<CallbackSubscriptionDeliveryState> {
+    return readCallbackSubscriptionDeliveryState(
+      this.transport,
+      subscriptionID,
+      signal,
+    );
+  }
+
+  updateSubscriptionDeliveryState(
+    original: CallbackSubscriptionDeliveryState,
+    paused: boolean,
+    signal?: AbortSignal,
+  ): Promise<CallbackSubscriptionDeliveryState> {
+    return updateCallbackSubscriptionDeliveryState(
+      this.transport,
+      original,
+      paused,
+      signal,
+    );
   }
 
   async listDeliveries(
@@ -88,6 +118,32 @@ export class CallbackClient {
       ),
     );
     return parseCallbackDelivery(data.delivery, sub, id);
+  }
+
+  async listDeadLetters(
+    tenantID: string,
+    options: { cursor?: string; signal?: AbortSignal } = {},
+  ): Promise<PageData<CallbackDelivery>> {
+    if (!tenantID || tenantID.length > 512 || tenantID.trim() !== tenantID)
+      throw new AeroIdError(
+        0,
+        "callback.read_context_invalid",
+        "当前租户未确认",
+      );
+    const cursor =
+      options.cursor === undefined ? undefined : callbackReadID(options.cursor);
+    const limit = 50;
+    const data = dataOf(
+      await this.transport.request(
+        "GET",
+        "/admin/callback-deliveries/dead-letters",
+        {
+          query: { cursor, limit },
+          signal: options.signal,
+        },
+      ),
+    );
+    return parseCallbackDeadLetterPage(data, tenantID, limit, cursor);
   }
 
   async create(

@@ -154,11 +154,14 @@ func newFullyWiredRouter(t *testing.T) *gin.Engine {
 		httpapi.NewAuditLedgerHandlerWithExtensions(nil, // 14 AuditLedger (holds/anchor/jobs non-nil)
 			stubAuditHold{}, stubAuditAnchor{}, stubSyncJob{}, perm),
 		httpapi.NewCallbackHandler(nil, perm), // 15 Callback
-		httpapi.NewOperationHandler(nil),      // 16 Operation
-		httpapi.NewSyncJobHandler(nil, perm),  // 17 SyncJob
+		httpapi.NewCallbackDeliveryControlHandler(nil),
+		httpapi.NewOperationHandler(nil),     // 16 Operation
+		httpapi.NewSyncJobHandler(nil, perm), // 17 SyncJob
+		httpapi.NewSyncProjectionVisibilityHandler(nil),
 		httpapi.NewReplayHandlerWithProjection(nil, // 18 Replay (projection non-nil)
 			stubReplayProjection{}, perm),
 		httpapi.NewCapabilityHandler(nil),    // 19 Capability
 		httpapi.NewCommandIntentHandler(nil), // 20 CommandIntent
+		httpapi.NewTaskExceptionHandler(nil), // 21 TaskException
 	)
 }

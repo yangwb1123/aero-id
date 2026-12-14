@@ -46,6 +46,65 @@ func TestKubernetesRenderedSchemaGate(t *testing.T) {
 		})
 	}
 	assertPausedKubernetesRender(t, dir)
+	t.Run("export-key-wiring", func(t *testing.T) {
+		documents := yamlDocuments(t, readFile(t, filepath.Join(dir, "steady.yaml")))
+		assertExportKeyWiring(t, documents)
+	})
+	t.Run("worker-probes", func(t *testing.T) {
+		documents := yamlDocuments(t, readFile(t, filepath.Join(dir, "steady.yaml")))
+		assertWorkerProbes(t, documents)
+	})
+}
+
+func assertWorkerProbes(t *testing.T, documents []map[string]any) {
+	t.Helper()
+	pod := nestedMap(t, findDocument(t, documents, "Deployment", "aero-id-workers"), "spec", "template", "spec")
+	container := findNamedContainer(t, nestedList(t, pod, "containers"), "aero-id")
+	for _, check := range []struct{ name, path string }{
+		{"startupProbe", "/healthz"},
+		{"readinessProbe", "/readyz"},
+		{"livenessProbe", "/healthz"},
+	} {
+		probe := nestedMap(t, container, check.name, "httpGet")
+		if nestedString(t, probe, "path") != check.path || nestedString(t, probe, "port") != "http" {
+			t.Fatalf("worker %s does not target its HTTP health surface", check.name)
+		}
+	}
+}
+
+func assertExportKeyWiring(t *testing.T, documents []map[string]any) {
+	t.Helper()
+	for _, deployment := range []string{"aero-id-api", "aero-id-workers"} {
+		pod := nestedMap(t, findDocument(t, documents, "Deployment", deployment), "spec", "template", "spec")
+		for _, entry := range []struct{ group, name string }{{"initContainers", "preflight"}, {"containers", "aero-id"}} {
+			t.Run(deployment+"/"+entry.name, func(t *testing.T) {
+				container := findNamedContainer(t, nestedList(t, pod, entry.group), entry.name)
+				assertRequiredExportKey(t, nestedList(t, container, "env"))
+			})
+		}
+	}
+}
+
+func assertRequiredExportKey(t *testing.T, values []any) {
+	t.Helper()
+	count := 0
+	for _, raw := range values {
+		entry := asMap(t, raw, "environment entry")
+		if nestedString(t, entry, "name") != "AERO_ID_EXPORT_ENCRYPTION_KEY" {
+			continue
+		}
+		count++
+		secret := nestedMap(t, entry, "valueFrom", "secretKeyRef")
+		if nestedString(t, secret, "name") != "aero-id-secrets" || nestedString(t, secret, "key") != "export_encryption_key" {
+			t.Fatal("artifact encryption key does not reference the existing export secret")
+		}
+		if optional, exists := secret["optional"]; exists && optional != false {
+			t.Fatal("artifact encryption key is optional")
+		}
+	}
+	if count != 1 {
+		t.Fatalf("artifact encryption key bindings = %d, want exactly one", count)
+	}
 }
 
 func renderKubernetesSchemaFixtures(t *testing.T) string {

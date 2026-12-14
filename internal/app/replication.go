@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -66,7 +67,12 @@ func buildProjectionReplication(cfg *config.Config, gdb *gorm.DB, log *zap.Logge
 		zap.String("transport", cfg.Replication.Transport),
 		zap.Duration("interval", interval),
 		zap.Int("max_terminal_attempts", effectiveReplicationAttempts(cfg.Replication.MaxTerminalAttempts)))
-	return worker, stop, nil
+	return worker, sync.OnceFunc(func() {
+		stop()
+		if natsPublisher, ok := publisher.(*event.NATSPublisher); ok {
+			_ = natsPublisher.Close()
+		}
+	}), nil
 }
 
 func effectiveReplicationAttempts(value int) int {

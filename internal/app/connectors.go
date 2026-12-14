@@ -18,7 +18,7 @@ func buildSourceConnectors(cfg *config.Config, metricsReg *metrics.Registry) ([]
 		value := cfg.Sources.Snaplink
 		capabilities := snaplink.Capabilities{
 			Summary: value.Capabilities.Summary, Erase: value.Capabilities.Erase,
-			OperationStatus: value.Capabilities.OperationStatus,
+			OperationStatus:      value.Capabilities.OperationStatus,
 			EraseContractVersion: value.Capabilities.EraseContractVersion,
 		}
 		item, err := snaplink.NewWithCapabilities(sourceHTTPConfig(value, cfg.App.Env, metricsReg), capabilities)
@@ -68,7 +68,8 @@ func sourceHTTPConfig(value config.SourceEndpointConfig, environment string, met
 		OAuthTenantID: value.OAuthTenantID,
 		Timeout:       value.Timeout, MaxBodyBytes: value.MaxBodyBytes, MaxConcurrency: value.MaxConcurrency,
 		QueryMaxConcurrency: value.QueryMaxConcurrency, CommandMaxConcurrency: value.CommandMaxConcurrency,
-		HealthMaxConcurrency: value.HealthMaxConcurrency, MaxAttempts: value.MaxAttempts, RetryBackoff: value.RetryBackoff,
+		BackgroundQueryMaxConcurrency: value.BackgroundQueryMaxConcurrency,
+		HealthMaxConcurrency:          value.HealthMaxConcurrency, MaxAttempts: value.MaxAttempts, RetryBackoff: value.RetryBackoff,
 		TLSCAFile: value.TLSCAFile, TLSCertFile: value.TLSCertFile,
 		TLSKeyFile: value.TLSKeyFile, TLSServerName: value.TLSServerName,
 		TargetAssertionKeyFile: value.TargetAssertionKeyFile, TargetAssertionKeyEnv: value.TargetAssertionKeyEnv,

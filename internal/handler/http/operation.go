@@ -17,11 +17,11 @@ func NewOperationHandler(operations service.OperationService) *OperationHandler 
 }
 
 func (h *OperationHandler) RegisterRoutes(r Routes) {
-	r.Auth.POST("/operations", h.Create)
-	r.Auth.GET("/operations", h.List)
-	r.Auth.GET("/operations/:id", h.Get)
-	r.Auth.POST("/operations/:id/run", h.Run)
-	r.Auth.POST("/operations/:id/reconcile", h.Reconcile)
+	r.ControlPlaneTasks.POST("/operations", h.Create)
+	r.ControlPlaneTasks.GET("/operations", h.List)
+	r.ControlPlaneTasks.GET("/operations/:id", h.Get)
+	r.ControlPlaneTasks.POST("/operations/:id/run", h.Run)
+	r.ControlPlaneTasks.POST("/operations/:id/reconcile", h.Reconcile)
 }
 
 type operationRequest struct {

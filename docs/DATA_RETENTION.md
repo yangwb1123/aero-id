@@ -48,6 +48,17 @@ runs outside database transactions; a checkpoint is removed only after deletion
 is confirmed (including NotFound). Physical deletion timing still depends on
 storage availability and deployment lifecycle/retention policies.
 
+New audit exports can use authenticated 64 KiB frames when
+`export.audit_framed_artifacts` is enabled. Existing account and audit artifacts
+remain readable in V1. V2 recovery verifies the original object in one pass and
+retains its original pointer and expiry. The download path verifies the whole
+object, its authenticated final frame, and its checkpoint digest before the
+current grants and database admission are checked again. An API process stages
+only ciphertext in a private anonymous local file. It serves the verified file
+after admission, including after a one-time deletion of the original object.
+The API releases the staging allocation on failure and close. An already
+admitted connection may still end before all bytes arrive.
+
 Implementation: `internal/service/sync_artifact_{prepare,resume,validation}.go`,
 `internal/service/sync_export_download.go` and
 `internal/repository/sync_job_export_{fence,download,cleanup}.go`.
@@ -87,6 +98,28 @@ not distributed cancellation or retention acceptance. A hold-aware intent retent
 policy, physical metadata/history cleanup and real browser/WAN/old-writer acceptance
 remain separate work. No automatic intent purge is enabled.
 
+## Sync projection application receipts
+
+Before storing a newly returned summary replay, Sync and Reconcile lock the
+account disposition and check the current job lease. A committed erase stops
+this admission and records the audited `account.erased` execution block.
+Replay payloads saved before the erase and their existing receipt digests
+remain subject to history and hold rules.
+
+With `account.sync_projection_visibility` enabled on schema `000076`, a successful
+local summary transaction can seal up to eleven approved dataset references.
+Each reference holds the private local snapshot ID and a random write revision.
+The receipt also holds the original replay digest, source, execution attempt,
+region and writer epoch. It contains no source payload, credentials or resource
+content. Existing snapshots acquire a revision on their first subsequent write.
+
+Receipts follow their parent job replay lifetime. A snapshot deletion removes
+its contents while the private receipt can still record that the original row
+is missing. An inactive account is ineligible for the observation API. Local
+observation adds a redacted ledger fact governed by existing hold and retention
+rules. A physical job-history retention schedule and cross-region disposition
+require separate release acceptance.
+
 ## Callback operational metadata and evidence
 
 Callback delivery list/detail reads select bounded current-row metadata and commit
@@ -97,6 +130,11 @@ are mapped to fixed safe codes. This read-model boundary does **not** physically
 redact or purge previously stored delivery payloads/responses/ciphertext; metadata
 reads and the UI do not authorize erasing them or releasing a hold. Read facts use
 existing immutable-ledger retention/hold rules, not the HTTP idempotency cache TTL.
+
+Migration `000077` adds subscription send pause metadata and an audited
+revision. Paused subscriptions can still receive queued events and previously
+admitted deliveries can settle. Dead-letter retention and Legal Hold continue
+to follow their existing policies.
 
 Migration `000075` adds all-writer local delivery revisions and durable `callback_replay`
 intent receipts; they follow the existing immutable-fact/intent hold and retention boundaries.
@@ -114,9 +152,33 @@ includes these entries and is not physical retention or permission to evict evid
 Migration `000074` adds `(subscription_id, id DESC)` and filtered-status keyset indexes;
 it changes no retention policy or authoritative command state. Current local delivery
 rows and timestamps are not attempt history, a receiver completion receipt or a causal
-watermark. The existing callback DLQ purge/deletion-cascade policies and missing
-hold-aware callback/history retention remain separate work. Registration/replay HTTP
-cache expiry is likewise not permission to forget unknown outcomes or mint new intent.
+watermark. The optional automatic callback DLQ purge guard is described below.
+Subscription deletion and hold-aware callback history remain separate work.
+Registration/replay HTTP cache expiry is likewise not permission to forget unknown
+outcomes or mint new intent.
+
+### Optional tenant Hold protection for automatic callback dead-letter purge
+
+`callback.protect_held_dead_letters` (`AERO_ID_CALLBACK_PROTECT_HELD_DEAD_LETTERS`)
+defaults to `false`. Enabling it preserves aged callback deliveries with status
+`dead_letter` when the subscription's tenant exactly matches both the tenant and
+scope ID of an active `tenant` Legal Hold. A timed hold stays active until its
+expiry on the database clock. Account and actor holds keep their existing scope.
+
+The purge synchronizes its hold check with hold writes in the regional database.
+Contention defers the whole delivery purge batch and appears under
+`aero_control_audit_dead_letter_purge_failures_total{kind="delivery"}`. A later
+worker tick can purge eligible rows again after the hold expires or is lifted.
+This setting leaves replay, active sends, audit publication retention and manual
+subscription deletion on their existing paths. Subscription deletion can still
+cascade to every delivery on that subscription. Hold management uses the
+existing authorization policy, including the current `audit.read` gate.
+
+Pause the automatic purge through `audit_governance.purge_pause` on every worker
+before a mixed-version rollout. Resume only after all previous purgers have been
+replaced and protection is enabled on every worker running the purge. The
+guarantee covers this local automatic deletion path. Manual deletion,
+cross-region retention and external evidence storage remain separate policies.
 
 ## Table Index
 

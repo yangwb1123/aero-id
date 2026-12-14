@@ -4,22 +4,12 @@ import (
 	"errors"
 	"os"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // rejectSourceSecretConfig keeps credentials out of versioned YAML. Viper
 // merges environment values before decoding, so origin must be checked against
 // the file itself rather than the merged Config value.
-func rejectSourceSecretConfig(path string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return errors.New("read config: configuration file is unavailable")
-	}
-	var document map[string]any
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return errors.New("unmarshal config: configuration contains an invalid or unsupported field")
-	}
+func rejectSourceSecretConfig(document map[string]any) error {
 	sources, ok := document["sources"].(map[string]any)
 	if !ok {
 		return nil

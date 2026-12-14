@@ -13,7 +13,7 @@
 //	up            apply all pending migrations
 //	down [N]      roll back the most recent migration (or the most recent N)
 //	version       print the current schema version
-//	verify        verify the deployed relay and command-receipt schema
+//	verify        verify the deployed schema required by the configured server
 //	validate      report migration-set integrity and disk-vs-applied drift without mutating
 package main
 
@@ -41,7 +41,7 @@ commands:
   up            apply all pending migrations
   down [N]      roll back the most recent migration (or the most recent N)
   version       print the current schema version
-  verify        verify the deployed relay and command-receipt schema
+  verify        verify the deployed schema required by the configured server
   validate      report migration-set integrity and disk-vs-applied drift without mutating`
 }
 
@@ -90,7 +90,7 @@ func run(args []string) error {
 	logf := func(format string, a ...any) { fmt.Printf(format+"\n", a...) }
 	m := migrate.New(gdb, *migrationsDir, logf)
 
-	return dispatch(m, cmd, n)
+	return dispatch(m, cmd, n, cfg.Account.SyncProjectionVisibility, cfg.Callback.SubscriptionDeliveryControl)
 }
 
 // preflight validates CLI input before any config or DB work: a command is
@@ -123,7 +123,7 @@ func preflight(rest []string) (cmd string, downN int, err error) {
 
 // dispatch executes the pre-validated command. It never sees an unlisted
 // command: preflight whitelists before config loading.
-func dispatch(m *migrate.Migrator, cmd string, n int) error {
+func dispatch(m *migrate.Migrator, cmd string, n int, syncProjectionVisibility, callbackDeliveryControl bool) error {
 	switch cmd {
 	case "up":
 		return runUp(m)
@@ -132,7 +132,7 @@ func dispatch(m *migrate.Migrator, cmd string, n int) error {
 	case "version":
 		return runVersion(m)
 	case "verify":
-		return runVerify(m)
+		return runVerify(m, syncProjectionVisibility, callbackDeliveryControl)
 	case "validate":
 		return validateCmd(m)
 	default:
@@ -184,7 +184,7 @@ func runVersion(m *migrate.Migrator) error {
 	return nil
 }
 
-func runVerify(m *migrate.Migrator) error {
+func runVerify(m *migrate.Migrator, syncProjectionVisibility, callbackDeliveryControl bool) error {
 	v, err := m.CurrentVersion()
 	if err != nil {
 		return err
@@ -200,7 +200,14 @@ func runVerify(m *migrate.Migrator) error {
 	if err := m.VerifyCommandRequestBinding(); err != nil {
 		return err
 	}
-	return m.VerifyCommandIntents()
+	if err := m.VerifyCommandIntents(); err != nil {
+		return err
+	}
+	if err := m.VerifySyncProjectionVisibility(syncProjectionVisibility); err != nil {
+		return err
+	}
+	_, err = m.VerifyCallbackSubscriptionDeliveryControl(callbackDeliveryControl)
+	return err
 }
 
 // validateCmd implements "migrate validate": strict Discover (any D-rule

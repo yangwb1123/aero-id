@@ -33,6 +33,22 @@ import { taskAuditAPI } from "../browser-fixtures/task-audit-data.mjs";
 import { runTaskAuditScenarios } from "../browser-fixtures/task-audit-scenarios.mjs";
 import { auditExactFiltersAPI } from "../browser-fixtures/audit-exact-filters-data.mjs";
 import { runAuditExactFiltersScenarios } from "../browser-fixtures/audit-exact-filters-scenarios.mjs";
+import { auditVerificationAPI } from "../browser-fixtures/audit-verification-data.mjs";
+import { runAuditVerificationScenarios } from "../browser-fixtures/audit-verification-scenarios.mjs";
+import { callbackDeadLettersAPI } from "../browser-fixtures/callback-dead-letters-data.mjs";
+import { runCallbackDeadLettersScenarios } from "../browser-fixtures/callback-dead-letters-scenarios.mjs";
+import { createCallbackDeliveryControlAPI } from "../browser-fixtures/callback-delivery-control-data.mjs";
+import { runCallbackDeliveryControlScenarios } from "../browser-fixtures/callback-delivery-control-scenarios.mjs";
+import { taskExceptionsAPI } from "../browser-fixtures/task-exceptions-data.mjs";
+import { runTaskExceptionsScenarios } from "../browser-fixtures/task-exceptions-scenarios.mjs";
+import {
+  builtLoginScenario,
+  createBuiltLoginFixture,
+} from "../browser-fixtures/built-login-data.mjs";
+import {
+  buildLoginArtifacts,
+  runBuiltLoginScenario,
+} from "../browser-fixtures/built-login-scenarios.mjs";
 import { connectionsAPI } from "../browser-fixtures/connections-data.mjs";
 import { runConnectionsScenarios } from "../browser-fixtures/connections-scenarios.mjs";
 import { runSourceProjectionScenarios } from "../browser-fixtures/source-projection-scenarios.mjs";
@@ -49,7 +65,7 @@ import { runVaultTenantSummaryScenarios } from "../browser-fixtures/vault-tenant
 import { imNotificationAPIResponse } from "../browser-fixtures/im-notification-summary-data.mjs";
 import { runIMNotificationSummaryScenarios } from "../browser-fixtures/im-notification-summary-scenarios.mjs";
 
-// Isolated component/API fixture, not an OAuth or deployed-source acceptance test.
+// Isolated browser fixtures, including a built-app login with synthetic OAuth.
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const artifacts = process.env.AERO_BROWSER_ARTIFACT_DIR
   ? resolve(process.env.AERO_BROWSER_ARTIFACT_DIR)
@@ -61,6 +77,7 @@ const profile = await mkdtemp(
 const events = [];
 const requests = [];
 const pageErrors = [];
+const failedAssets = [];
 let chrome;
 let chromeExited = false;
 let browser;
@@ -69,6 +86,7 @@ let server;
 let port;
 let debugPort;
 let origin;
+let builtLoginFixture;
 const chromeMessages = [];
 let failed = false;
 let scenario = "healthy";
@@ -164,15 +182,17 @@ try {
   // Vite treats configured zero as its default port. Reserve an ephemeral port,
   // release our exact socket, then fail closed on any intervening bind race.
   const selectedPort = await reserveLocalPort();
+  const viteCache = join(profile, "vite-cache");
   server = await createServer({
     root: webRoot,
+    cacheDir: viteCache,
     configFile: false,
     plugins: [vue()],
     server: {
       host: "127.0.0.1",
       port: selectedPort,
       strictPort: true,
-      fs: { strict: true, allow: [webRoot] },
+      fs: { strict: true, allow: [webRoot, viteCache] },
     },
   });
   await server.listen();
@@ -219,7 +239,8 @@ try {
     chromeExited = true;
   });
   chrome.stderr.on("data", (chunk) => {
-    if (chromeMessages.length < 256) chromeMessages.push(String(chunk));
+    if (scenario !== builtLoginScenario && chromeMessages.length < 256)
+      chromeMessages.push(String(chunk));
   });
   record("ownership", {
     node_pid: process.pid,
@@ -229,7 +250,7 @@ try {
     vite_port: port,
     chrome_version: chromeVersion,
     iris: "published package, no stubs",
-    authentication: "not tested; ephemeral non-JWT fixture marker only",
+    authentication: "synthetic built-app OAuth; no deployment credentials",
   });
   chrome.once("error", (error) =>
     pageErrors.push(`owned Chrome launch error: ${error.message}`),
@@ -244,13 +265,28 @@ try {
   const creationAPI = createOperationCreationAPI();
   const scopedTaskAPI = createScopedAccountTaskAPI();
   const auditExportContinuationAPI = createAuditExportContinuationAPI();
-  await context.route("**/*", async (route) => {
+  const callbackDeliveryControlAPI = createCallbackDeliveryControlAPI();
+  const fixtureRequest = (url) =>
+    scenario === builtLoginScenario ||
+    url.origin !== origin ||
+    url.pathname.startsWith("/v1/");
+  await context.route(fixtureRequest, async (route) => {
     try {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin !== origin) {
         pageErrors.push("unexpected non-fixture network request");
         await route.abort();
+        return;
+      }
+      if (scenario === builtLoginScenario) {
+        const response = builtLoginFixture.response(url, {
+          method: request.method(),
+          navigation: request.isNavigationRequest(),
+          headers: request.headers(),
+          body: request.postData(),
+        });
+        await route.fulfill(response);
         return;
       }
       if (!url.pathname.startsWith("/v1/")) {
@@ -329,6 +365,21 @@ try {
           await route.abort();
           return;
         }
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("callback-delivery-control-")) {
+        const response = callbackDeliveryControlAPI(url, scenario, request);
+        if (request.method() === "PATCH")
+          observed.original_command_validated = true;
         await route.fulfill({
           status: response.status ?? 200,
           contentType: "application/json",
@@ -419,6 +470,48 @@ try {
         await route.fulfill({
           status: response.status ?? 200,
           contentType: "application/json",
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("audit-verify-")) {
+        const response = auditVerificationAPI(url, scenario);
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          headers: { "Cache-Control": "no-store" },
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("callback-dead-letters-")) {
+        const response = callbackDeadLettersAPI(url, scenario);
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          headers: { "Cache-Control": "no-store" },
+          body: JSON.stringify(
+            response.error
+              ? { error: response.error }
+              : { data: response.data },
+          ),
+        });
+        return;
+      }
+      if (scenario.startsWith("task-exception-")) {
+        const response = taskExceptionsAPI(url, scenario);
+        await route.fulfill({
+          status: response.status ?? 200,
+          contentType: "application/json",
+          headers: { "Cache-Control": "no-store" },
           body: JSON.stringify(
             response.error
               ? { error: response.error }
@@ -530,13 +623,41 @@ try {
         body: JSON.stringify({ data }),
       });
     } catch (error) {
-      pageErrors.push(`fixture request rejected: ${error.message}`);
+      pageErrors.push(
+        scenario === builtLoginScenario
+          ? "built OAuth fixture rejected a request"
+          : `fixture request rejected: ${error.message}`,
+      );
       await route.abort().catch(() => {});
     }
   });
-  page = await context.newPage();
-  page.setDefaultTimeout(10000);
-  page.on("pageerror", (error) => pageErrors.push(error.message));
+  async function openScenarioPage() {
+    const result = await context.newPage();
+    result.setDefaultTimeout(10000);
+    result.on("pageerror", (error) =>
+      pageErrors.push(
+        scenario === builtLoginScenario
+          ? "built OAuth app page error"
+          : error.message,
+      ),
+    );
+    result.on("requestfailed", (request) => {
+      const url = new URL(request.url());
+      if (
+        scenario === builtLoginScenario ||
+        url.origin !== origin ||
+        url.pathname.startsWith("/v1/")
+      )
+        return;
+      failedAssets.push({
+        path: url.pathname,
+        error: request.failure()?.errorText,
+      });
+      if (failedAssets.length > 128) failedAssets.shift();
+    });
+    return result;
+  }
+  page = await openScenarioPage();
   await page.setViewportSize({ width: 1440, height: 1100 });
   const fixtureURL = `${origin}/browser-fixtures/resources.html`;
   const card = (dataset) =>
@@ -814,11 +935,66 @@ try {
     },
   });
   assert.deepEqual(pageErrors, []);
+  const auditVerificationScenarios = await runAuditVerificationScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  const callbackDeadLettersScenarios = await runCallbackDeadLettersScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  const callbackControlScenarios = await runCallbackDeliveryControlScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  const taskExceptionScenarios = await runTaskExceptionsScenarios({
+    page,
+    origin,
+    requests,
+    checkpoint,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  assert.deepEqual(pageErrors, []);
   assert(
     requests
       .filter((request) => request.method !== "GET")
       .every((request) => request.original_command_validated === true),
   );
+  await page.close();
+  builtLoginFixture = createBuiltLoginFixture(
+    origin,
+    await buildLoginArtifacts(webRoot, profile),
+  );
+  page = await openScenarioPage();
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  const builtLoginEvidence = await runBuiltLoginScenario({
+    page,
+    origin,
+    fixture: builtLoginFixture,
+    checkpoint,
+    setScenario: (name) => {
+      scenario = name;
+    },
+  });
+  assert.deepEqual(pageErrors, []);
+  record("built_login_evidence", builtLoginEvidence);
   record("result", {
     status: "passed",
     scenarios:
@@ -838,15 +1014,28 @@ try {
       datasetSelectionScenarios +
       auditExportContinuationScenarios +
       vaultTenantScenarios +
-      imNotificationScenarios,
+      imNotificationScenarios +
+      auditVerificationScenarios +
+      callbackDeadLettersScenarios +
+      callbackControlScenarios +
+      taskExceptionScenarios +
+      3,
     evidence_layer: "controlled browser fixture",
     live_oidc_and_sources:
       "not_executed: no deployment or source credentials supplied",
   });
 } catch (error) {
   failed = true;
-  record("result", { status: "failed", error: error.message });
-  if (page && artifacts) {
+  record("result", {
+    status: "failed",
+    error:
+      scenario === builtLoginScenario
+        ? "controlled built OAuth scenario failed"
+        : error.message,
+  });
+  if (scenario === builtLoginScenario && builtLoginFixture)
+    record("built_login_failure", builtLoginFixture.failureEvidence());
+  if (page && artifacts && scenario !== builtLoginScenario) {
     // Failure-only bounded bootstrap diagnostics; no headers, body or credentials.
     const bootstrap = await page
       .evaluate(
@@ -972,7 +1161,7 @@ try {
   await save("requests.json", `${JSON.stringify(requests, null, 2)}\n`);
   await save(
     "events.json",
-    `${JSON.stringify({ events, pageErrors }, null, 2)}\n`,
+    `${JSON.stringify({ events, pageErrors, failedAssets }, null, 2)}\n`,
   );
   process.exitCode = failed ? 1 : 0;
 }

@@ -45,8 +45,10 @@ type CallbackRepository interface {
 }
 
 type callbackRepo struct {
-	db    *gorm.DB
-	audit AuditLedgerTransactionalRepository
+	db                          *gorm.DB
+	audit                       AuditLedgerTransactionalRepository
+	subscriptionDeliveryControl bool
+	protectHeldDeadLetters      bool
 }
 
 var ErrCallbackDeliveryLeaseLost = errors.New("callback delivery lease lost")
@@ -56,7 +58,26 @@ var ErrCallbackDeliveryLeaseLost = errors.New("callback delivery lease lost")
 // so production never hits the panic; a nil/typed-nil ledger is a programmer
 // error and must stop startup (precedent: NewAccountRepository).
 func NewCallbackRepository(db *gorm.DB, audit AuditLedgerTransactionalRepository) CallbackRepository {
-	return &callbackRepo{db: db, audit: requireAuditLedger("NewCallbackRepository", audit)}
+	return NewCallbackRepositoryWithDeliveryControl(db, audit, false)
+}
+
+// NewCallbackRepositoryWithDeliveryControl requires the verified subscription
+// revision schema when send control is enforced.
+func NewCallbackRepositoryWithDeliveryControl(db *gorm.DB, audit AuditLedgerTransactionalRepository, enforced bool) CallbackRepository {
+	return NewCallbackRepositoryWithOptions(db, audit, CallbackRepositoryOptions{SubscriptionDeliveryControl: enforced})
+}
+
+type CallbackRepositoryOptions struct {
+	SubscriptionDeliveryControl bool
+	ProtectHeldDeadLetters      bool
+}
+
+func NewCallbackRepositoryWithOptions(db *gorm.DB, audit AuditLedgerTransactionalRepository, options CallbackRepositoryOptions) CallbackRepository {
+	return &callbackRepo{
+		db: db, audit: requireAuditLedger("NewCallbackRepository", audit),
+		subscriptionDeliveryControl: options.SubscriptionDeliveryControl,
+		protectHeldDeadLetters:      options.ProtectHeldDeadLetters,
+	}
 }
 
 type callbackSubscriptionRow struct {
@@ -182,52 +203,6 @@ func (r *callbackRepo) EnqueueDelivery(ctx context.Context, value *domain.Callba
 		Action: value.Action, Payload: datatypes.JSON(payload), Status: "pending", Attempt: value.Attempt,
 		LeaseGeneration: value.LeaseGeneration, NextAttemptAt: value.NextAttemptAt, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 	return r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(row).Error
-}
-
-func (r *callbackRepo) FetchDueDeliveries(ctx context.Context, limit int, worker string, lease time.Duration) ([]*domain.CallbackDelivery, error) {
-	if limit <= 0 {
-		limit = 50
-	}
-	if lease <= 0 {
-		lease = 5 * time.Minute
-	}
-	var rows []callbackDeliveryRow
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now().UTC()
-		if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate, Options: clause.LockingOptionsSkipLocked}).
-			Where("((status = 'pending' AND next_attempt_at <= ?) OR (status = 'delivering' AND lease_until < ?))", now, now).
-			Order("next_attempt_at ASC, id ASC").Limit(limit).Find(&rows).Error; err != nil {
-			return err
-		}
-		until := now.Add(lease)
-		for i := range rows {
-			if err := tx.Model(&callbackDeliveryRow{}).Where("id = ?", rows[i].ID).Updates(map[string]any{
-				"status": "delivering", "lease_owner": worker,
-				"lease_generation": gorm.Expr("lease_generation + 1"),
-				"lease_until":      until, "updated_at": now,
-			}).Error; err != nil {
-				return err
-			}
-			rows[i].Status = "delivering"
-			rows[i].LeaseGeneration++
-			rows[i].LeaseOwner = worker
-			rows[i].LeaseUntil = &until
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	result := make([]*domain.CallbackDelivery, len(rows))
-	for i := range rows {
-		var subscription callbackSubscriptionRow
-		if err := r.db.WithContext(ctx).Where("id = ?", rows[i].SubscriptionID).First(&subscription).Error; err != nil {
-			return nil, err
-		}
-		rows[i].Subscription = subscription
-		result[i] = callbackDeliveryToDomain(&rows[i])
-	}
-	return result, nil
 }
 
 func (r *callbackRepo) MarkDelivery(ctx context.Context, id domain.ID, worker string, generation int64, status string, code int,

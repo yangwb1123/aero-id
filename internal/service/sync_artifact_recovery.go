@@ -1,13 +1,13 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/aero/aero-id/internal/domain"
@@ -21,16 +21,24 @@ type artifactCheckpointError struct{ cause error }
 func (e *artifactCheckpointError) Error() string { return "artifact metadata checkpoint failed" }
 func (e *artifactCheckpointError) Unwrap() error { return e.cause }
 
+type syncArtifactWrite struct {
+	body           io.Reader
+	size           int64
+	manifestSHA256 string
+	result         map[string]any
+	codec          string
+}
+
 func (s *syncJobService) putSyncArtifact(ctx context.Context, job *domain.SyncJob, kind string,
-	data []byte, manifest map[string]any, legacyName string) (string, int64, error) {
-	preparedKey, err := s.prepareJobArtifact(ctx, job, kind, data, manifest)
+	artifact syncArtifactWrite, legacyName string) (string, int64, error) {
+	preparedKey, err := s.prepareJobArtifact(ctx, job, kind, artifact)
 	if err != nil {
 		return preparedKey, 0, &artifactCheckpointError{cause: err}
 	}
 	if err := s.checkSyncExecution(ctx, job, false); err != nil {
 		return preparedKey, 0, err
 	}
-	key, size, err := s.writeJobArtifact(ctx, job, kind, data, legacyName)
+	key, size, err := s.writeJobArtifact(ctx, job, kind, artifact.body, legacyName)
 	if err != nil {
 		if preparedKey != "" {
 			return preparedKey, 0, &artifactCheckpointError{cause: err}
@@ -40,12 +48,12 @@ func (s *syncJobService) putSyncArtifact(ctx context.Context, job *domain.SyncJo
 	if err := validateJobArtifactKey(job, kind, key, s.store); err != nil {
 		return preparedKey, size, &artifactCheckpointError{cause: err}
 	}
-	if size != int64(len(data)) {
+	if size != artifact.size {
 		return key, size, &artifactCheckpointError{cause: errors.New("artifact writer size mismatch")}
 	}
 	if preparedKey == "" {
 		if recovery, ok := s.repo.(repository.SyncJobRecoveryRepository); ok {
-			if err := s.checkpointJobArtifact(ctx, recovery, job, kind, key, size, manifest); err != nil {
+			if err := s.checkpointJobArtifact(ctx, recovery, job, kind, key, artifact); err != nil {
 				return key, size, &artifactCheckpointError{cause: err}
 			}
 		}
@@ -54,16 +62,16 @@ func (s *syncJobService) putSyncArtifact(ctx context.Context, job *domain.SyncJo
 }
 
 func (s *syncJobService) writeJobArtifact(ctx context.Context, job *domain.SyncJob, kind string,
-	data []byte, legacyName string) (string, int64, error) {
+	body io.Reader, legacyName string) (string, int64, error) {
 	if writer, ok := s.store.(storage.JobArtifactWriter); ok {
 		// The claim token, not the stable actor UID, is part of the object
 		// namespace. A stale attempt can at worst leave an orphan; it cannot
 		// overwrite the replacement attempt's artifact.
-		return writer.PutJobArtifact(ctx, job.LeaseOwner, job.ID, kind, bytes.NewReader(data))
+		return writer.PutJobArtifact(ctx, job.LeaseOwner, job.ID, kind, body)
 	}
 	// Compatibility backends retain the old Put seam. Production Local and S3
 	// implement JobArtifactWriter and therefore use the deterministic key.
-	return s.store.Put(ctx, job.ActorUID, legacyName, bytes.NewReader(data))
+	return s.store.Put(ctx, job.ActorUID, legacyName, body)
 }
 
 func validateJobArtifactKey(job *domain.SyncJob, kind, key string, store storage.FileStorage) error {
@@ -78,26 +86,29 @@ func validateJobArtifactKey(job *domain.SyncJob, kind, key string, store storage
 }
 
 func (s *syncJobService) checkpointJobArtifact(ctx context.Context, recovery repository.SyncJobRecoveryRepository,
-	job *domain.SyncJob, kind, key string, size int64, manifest map[string]any) error {
+	job *domain.SyncJob, kind, key string, artifact syncArtifactWrite) error {
 	continuation := make(map[string]any)
-	for name, value := range manifest {
+	for name, value := range artifact.result {
 		if len(name) > 0 && name[0] == '_' {
 			continuation[name] = value
 		}
 	}
-	result := artifactResultMetadata(job.JobType, manifest)
+	result := artifactResultMetadata(job.JobType, artifact.result)
 	result["_storage_key"] = key
 	continuation["_artifact_result"] = result
+	if artifact.codec != "" {
+		continuation[artifactCodecKey] = artifact.codec
+	}
 	persistCtx, cancel := syncPersistenceContext(ctx)
 	defer cancel()
 	return recovery.CheckpointArtifact(syncRecoveryContext(persistCtx, job.LeaseOwner), repository.ArtifactCheckpoint{
 		JobID: job.ID, Kind: kind, Worker: job.LeaseOwner, StorageKey: key,
-		ManifestSHA256: artifactManifestDigest(manifest), SizeBytes: size, Continuation: continuation,
+		ManifestSHA256: artifact.manifestSHA256, SizeBytes: artifact.size, Continuation: continuation,
 	})
 }
 
-func (s *syncJobService) validateDownloadedArtifact(ctx context.Context, job *domain.SyncJob, key string,
-	size int, manifest map[string]any) error {
+func validateDownloadedArtifact(job *domain.SyncJob, key string,
+	size int, manifest map[string]any, metadata *repository.ArtifactMetadata) error {
 	expectedType, err := validateArtifactIdentity(job, manifest)
 	if err != nil {
 		return err
@@ -112,7 +123,10 @@ func (s *syncJobService) validateDownloadedArtifact(ctx context.Context, job *do
 	} else if err := validateAccountArtifactManifest(job, manifest); err != nil {
 		return err
 	}
-	return s.validateArtifactMetadata(ctx, job, expectedType, key, size, manifest)
+	if metadata != nil && !artifactMetadataMatches(metadata, job, expectedType, key, size, manifest) {
+		return apperr.Internal("export.integrity_failed", "export artifact metadata does not match its content")
+	}
+	return nil
 }
 
 func validateArtifactIdentity(job *domain.SyncJob, manifest map[string]any) (string, error) {
@@ -155,23 +169,19 @@ func validateAuditArtifactManifest(manifest map[string]any) error {
 	return nil
 }
 
-func (s *syncJobService) validateArtifactMetadata(ctx context.Context, job *domain.SyncJob, kind, key string,
-	size int, manifest map[string]any) error {
+func (s *syncJobService) loadExportArtifactMetadata(ctx context.Context, job *domain.SyncJob) (*repository.ArtifactMetadata, error) {
 	recovery, ok := s.repo.(repository.SyncJobArtifactRepository)
 	if !ok {
-		return nil
+		return nil, nil
 	}
-	metadata, err := recovery.GetArtifact(ctx, job.ID, kind)
+	metadata, err := recovery.GetArtifact(ctx, job.ID, string(job.JobType))
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
-		return apperr.Internal("export.metadata_read_failed", "export artifact metadata is unavailable").Wrap(err)
+		return nil, apperr.Internal("export.metadata_read_failed", "export artifact metadata is unavailable").Wrap(err)
 	}
 	if err != nil || metadata == nil {
-		return apperr.Unavailable("export.metadata_unavailable", "export artifact metadata is unavailable")
+		return nil, apperr.Unavailable("export.metadata_unavailable", "export artifact metadata is unavailable")
 	}
-	if !artifactMetadataMatches(metadata, job, kind, key, size, manifest) {
-		return apperr.Internal("export.integrity_failed", "export artifact metadata does not match its content")
-	}
-	return nil
+	return metadata, nil
 }
 
 func artifactMetadataMatches(metadata *repository.ArtifactMetadata, job *domain.SyncJob, kind, key string,

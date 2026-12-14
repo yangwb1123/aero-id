@@ -40,6 +40,8 @@ func TestAuditVerificationPostgresRealAppConstruction(t *testing.T) {
 	cfg.Database = config.DatabaseConfig{Host: connection.Host, Port: int(connection.Port), User: connection.User, Password: connection.Password, DBName: connection.Database, SSLMode: "disable", LogLevel: "silent", MaxOpenConns: 5, MaxIdleConns: 2}
 	cfg.Storage.Type = "local"
 	cfg.Storage.Local.Root = t.TempDir()
+	cfg.Server.HTTP.Host = "127.0.0.1"
+	cfg.Server.HTTP.Port = 0
 	cfg.Server.GRPC.Host = "127.0.0.1"
 	cfg.Server.GRPC.Port = 0
 	cfg.SSO.Endpoint = ""

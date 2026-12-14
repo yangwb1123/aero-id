@@ -179,28 +179,55 @@ func (s *operationService) Start(ctx context.Context, interval time.Duration) fu
 }
 
 func (s *operationService) processRunnable(ctx context.Context) {
-	ids, err := s.repo.ListRunnable(ctx, 16)
+	if ctx.Err() != nil {
+		return
+	}
+	forward, err := s.listWorkerOperations(ctx, false)
 	if err != nil {
 		return
 	}
-	if !s.processOperations(ctx, ids, "operation-worker", false) {
+	// Read recovery after the first normal attempt so newly expired work
+	// can appear in the same tick. Each lane keeps one bounded list.
+	forward = s.processNextOperation(ctx, forward, "operation-worker", false)
+	if ctx.Err() != nil {
 		return
 	}
-	reconcileRepo, ok := s.repo.(interface {
-		ListReconcileRunnable(context.Context, int) ([]domain.ID, error)
-	})
-	if !ok {
-		return
-	}
-	ids, err = reconcileRepo.ListReconcileRunnable(ctx, 16)
+	recovery, err := s.listWorkerOperations(ctx, true)
 	if err != nil {
-		return
+		recovery = nil
 	}
-	s.processOperations(ctx, ids, "operation-reconciler", true)
+	for ctx.Err() == nil && (len(forward) > 0 || len(recovery) > 0) {
+		recovery = s.processNextOperation(ctx, recovery, "operation-reconciler", true)
+		forward = s.processNextOperation(ctx, forward, "operation-worker", false)
+	}
+}
+
+func (s *operationService) processNextOperation(ctx context.Context, ids []domain.ID, worker string, reconcile bool) []domain.ID {
+	if len(ids) == 0 || !s.processOperations(ctx, ids[:1], worker, reconcile) {
+		return nil
+	}
+	return ids[1:]
+}
+
+func (s *operationService) listWorkerOperations(ctx context.Context, reconcile bool) ([]domain.ID, error) {
+	const limit = 16
+	if repo, ok := s.repo.(repository.OperationRegionalWorkerRepository); ok && s.region != "" {
+		if reconcile {
+			return repo.ListReconcileRunnableForRegion(ctx, limit, s.region)
+		}
+		return repo.ListRunnableForRegion(ctx, limit, s.region)
+	}
+	if reconcile {
+		return s.repo.ListReconcileRunnable(ctx, limit)
+	}
+	return s.repo.ListRunnable(ctx, limit)
 }
 
 func (s *operationService) processOperations(ctx context.Context, ids []domain.ID, worker string, reconcile bool) bool {
 	for _, id := range ids {
+		if ctx.Err() != nil {
+			return false
+		}
 		operation, getErr := s.repo.Get(ctx, id)
 		if getErr != nil || operation == nil || !s.operationInRegion(ctx, operation) {
 			continue

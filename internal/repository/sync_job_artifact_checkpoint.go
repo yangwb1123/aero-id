@@ -55,7 +55,7 @@ func (r *syncJobRepo) CheckpointArtifact(ctx context.Context, checkpoint Artifac
 	}
 	now := time.Now().UTC()
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		job, err := r.lockRecoveryJob(tx, checkpoint.JobID, checkpoint.Worker)
+		job, err := lockRecoveryJobTx(tx, checkpoint.JobID, checkpoint.Worker)
 		if err != nil {
 			return err
 		}

@@ -12,11 +12,13 @@ import (
 	"github.com/aero/aero-id/internal/middleware"
 )
 
-// controlPlaneRPC identifies the account, aggregate, and source-ingest gRPC
-// surface. These methods must not be downgraded to the legacy UID-only seam.
+// controlPlaneRPC identifies account, aggregate, task, and source-ingest RPCs
+// that require verified identity claims.
 func controlPlaneRPC(method string) bool {
 	return strings.HasPrefix(method, "/aero_id.v1.AccountService/") ||
 		strings.HasPrefix(method, "/aero_id.v1.AggregationService/") ||
+		strings.HasPrefix(method, "/aero_id.v1.OperationService/") ||
+		strings.HasPrefix(method, "/aero_id.v1.SyncJobService/") ||
 		strings.HasPrefix(method, "/aero_id.v1.SourceIngestService/")
 }
 

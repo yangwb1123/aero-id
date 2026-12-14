@@ -136,18 +136,27 @@ func (r *Relay) handle(ctx context.Context, e *Event) (err error) {
 // the claim every renewEvery so a live handler never loses its claim (D12);
 // finalization is conditional on still holding an unexpired claim, so a crash
 // between claim and finalize simply re-delivers after lease expiry.
-// After every drain pass (including empty ones) a single aggregated summary line
+// After every completed pass (including empty ones) a single aggregated summary line
 // is logged at info level: "outbox drain: handled=X failed=Y pending=Z oldest_age=... duration=...".
 //
 //nolint:cyclop,funlen // retry, backoff, claim, and dead-letter transitions are one durable outbox state machine.
 func (r *Relay) drain(ctx context.Context) int {
+	if ctx.Err() != nil {
+		return 0
+	}
 	start := r.now()
 	stats, statsErr := r.repo.GetEligibilityStats(ctx)
+	if ctx.Err() != nil {
+		return 0
+	}
 	eligibilityKnown := statsErr == nil
 	if statsErr != nil {
 		r.log.Warn("outbox: eligibility stats failed; continuing delivery", zap.Error(statsErr))
 	}
 	claimed, err := r.repo.ClaimBatch(ctx, r.batch)
+	if ctx.Err() != nil {
+		return 0
+	}
 	if err != nil {
 		r.observeClaimError()
 		// A failed claim means this pass did not establish a trustworthy
@@ -198,6 +207,9 @@ func (r *Relay) drain(ctx context.Context) int {
 		}
 	}
 	for _, ce := range claimed {
+		if ctx.Err() != nil {
+			return 0
+		}
 		e := ce.Event
 		// Refresh the clock each iteration so renewal cadence and failure
 		// timestamps observe elapsed real/fake time across a long drain.
@@ -212,13 +224,22 @@ func (r *Relay) drain(ctx context.Context) int {
 			}
 			lastRenew = now
 		}
-		if err := r.handle(ctx, e); err != nil {
+		if ctx.Err() != nil {
+			return 0
+		}
+		handlerErr := r.handle(ctx, e)
+		// Shutdown makes the outcome uncertain even if an in-flight handler
+		// returns success. Keep the claim and retry history for lease recovery.
+		if ctx.Err() != nil {
+			return 0
+		}
+		if handlerErr != nil {
 			r.log.Warn("outbox: handler failed; will retry",
 				zap.String("event_id", e.ID.String()),
 				zap.String("event_type", e.EventType),
 				zap.Int("retry_count", e.RetryCount+1),
 				zap.Int("max_retries", r.maxRetries),
-				zap.Error(err))
+				zap.Error(handlerErr))
 			if r.metrics != nil {
 				r.metrics.ObserveOutboxFailed(e.EventType)
 			}
@@ -226,6 +247,9 @@ func (r *Relay) drain(ctx context.Context) int {
 			// retry_count past maxRetries the event becomes a dead letter.
 			// The failed claim is cleared by MarkFailed and drops out of the
 			// renewal set (F4).
+			if ctx.Err() != nil {
+				return 0
+			}
 			if err := r.repo.MarkFailed(ctx, ce.Claim, e.RetryCount+1, r.maxRetries, now); err != nil {
 				r.observeFinalizationError(err)
 				if errors.Is(err, ErrClaimLost) {
@@ -242,6 +266,9 @@ func (r *Relay) drain(ctx context.Context) int {
 			continue
 		}
 		published = append(published, ce.Claim)
+	}
+	if ctx.Err() != nil {
+		return 0
 	}
 	if err := r.repo.MarkPublished(ctx, published); err != nil {
 		r.observeFinalizationError(err)
@@ -338,26 +365,4 @@ func (r *Relay) logDrain(pending, claimed, handled, failed int, oldestAge, durat
 		fields = append(fields, zap.Int("pending", pending), zap.Duration("oldest_age", oldestAge))
 	}
 	r.log.Info("outbox drain", fields...)
-}
-
-// Start launches a background goroutine that drains the outbox every interval.
-// It returns a stop func; call it to terminate the goroutine (mirrors
-// TokenCache.RunCleaner).
-func (r *Relay) Start(interval time.Duration) (stop func()) {
-	t := time.NewTicker(interval)
-	done := make(chan struct{})
-	go func() {
-		ctx := context.Background()
-		for {
-			select {
-			case <-t.C:
-				r.drain(ctx)
-			case <-done:
-				t.Stop()
-				r.drain(context.Background())
-				return
-			}
-		}
-	}()
-	return func() { close(done) }
 }

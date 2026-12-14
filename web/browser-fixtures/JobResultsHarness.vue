@@ -12,6 +12,7 @@ import type { AeroIdClient } from "../src/api/aeroId";
 import JobsPage from "../src/pages/JobsPage.vue";
 import ResourcesPage from "../src/pages/ResourcesPage.vue";
 import AuditPage from "../src/pages/AuditPage.vue";
+import CallbacksPage from "../src/pages/CallbacksPage.vue";
 import { routeDetails, useHashRoute } from "../src/router";
 defineProps<{ client: AeroIdClient }>();
 const skin = createSkinEngine({ skins: [], default: "light" });
@@ -39,6 +40,10 @@ const target = computed(() => routeDetails(route.value));
           v-else-if="target.page === 'audit'"
           :client="client"
           :navigation="target.auditNavigation"
+        />
+        <CallbacksPage
+          v-else-if="target.page === 'callbacks'"
+          :client="client"
         />
         <p v-else>该路径不在本受控任务验收范围。</p>
       </main>

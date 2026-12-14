@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/aero/aero-id/internal/domain"
@@ -14,7 +15,7 @@ func (s *syncJobService) recoverExportArtifact(ctx context.Context, job *domain.
 	ctx, cancel := syncRemoteContext(ctx)
 	defer cancel()
 	recovered := *job
-	recovered.Result = cloneSyncResult(job.Result)
+	recovered.Result = maps.Clone(job.Result)
 	if err := s.loadArtifactRecoveryResult(ctx, &recovered); err != nil {
 		return s.unresolvedArtifact(ctx, job, err)
 	}
@@ -38,7 +39,7 @@ func (s *syncJobService) recoverExportArtifact(ctx context.Context, job *domain.
 	if err := s.checkSyncExecution(ctx, &recovered, false); err != nil {
 		return s.pauseSyncExecution(ctx, &recovered, err, false, recovered.Result)
 	}
-	_, _, err := s.readExportArtifact(ctx, &recovered)
+	_, err := s.prepareExportArtifact(ctx, &recovered, false)
 	if err != nil {
 		return s.unresolvedArtifact(ctx, &recovered, err)
 	}

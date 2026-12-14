@@ -311,7 +311,7 @@ describe.each(kinds)(
         );
         expect(item.requests.at(-1)).toEqual({
           path: `${jobPath}/export/download`,
-          query: "?one_time=true",
+          query: "?one_time=true&max_bytes=67108864",
           method: "GET",
           key: null,
         });
@@ -455,6 +455,40 @@ describe.each(kinds)(
       expect(item.root.textContent).toContain(
         "一次性指针消费与读取审计先于响应提交",
       );
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(item.downloadRead).toHaveBeenCalledExactlyOnceWith(
+        testReceiptID,
+        true,
+      );
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expectUnchanged(item, stored);
+    });
+
+    it("describes the server size refusal without claiming consumption or repeating the request", async () => {
+      const item = mountJob(kind);
+      const handler = await captureDownload(item);
+      const stored = storageSnapshot();
+      item.setDownload(async () =>
+        Response.json(
+          {
+            error: {
+              code: "export.download_limit_exceeded",
+              message: "unapproved oversized export details",
+            },
+          },
+          { status: 409 },
+        ),
+      );
+      handler();
+      await settleUI();
+      expect(item.root.textContent).toContain("导出制品超过浏览器下载上限");
+      expect(item.root.textContent).toContain(
+        "此次请求保留原下载指针和到期时间",
+      );
+      expect(item.root.textContent).not.toContain(
+        "unapproved oversized export details",
+      );
+      expect(item.root.textContent).not.toContain("本页已接收一次性下载");
       await vi.advanceTimersByTimeAsync(60_000);
       expect(item.downloadRead).toHaveBeenCalledExactlyOnceWith(
         testReceiptID,

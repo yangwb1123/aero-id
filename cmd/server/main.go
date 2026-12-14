@@ -49,6 +49,7 @@ func main() {
 	defer application.Close()
 
 	if err := application.Run(ctx); err != nil {
+		application.Close()
 		log.Fatal("run app", zap.Error(err))
 	}
 	log.Info("server stopped cleanly")

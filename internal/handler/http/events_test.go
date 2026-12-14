@@ -143,8 +143,15 @@ func testEventsHandlerReplay(t *testing.T, path, header string) {
 
 	// Only the handler goroutine touches the recorder while streaming. Each
 	// flush publishes an immutable body snapshot through a bounded handshake.
+	if body := stream.nextFlush(t); body != "" {
+		t.Fatalf("SSE headers must flush before replay frames; body: %q", body)
+	}
 	want1 := "id: 1700000000123"
 	want2 := "id: 1700000000456"
+	first := stream.nextFlush(t)
+	if !strings.Contains(first, want1) || strings.Contains(first, want2) {
+		t.Fatalf("the first replay frame must flush on its own; body: %q", first)
+	}
 	body := stream.nextFlush(t)
 	idx1 := strings.Index(body, want1)
 	idx2 := strings.Index(body, want2)
@@ -225,6 +232,9 @@ func TestEventsHandler_Stream_ReplayInvalidCursor(t *testing.T) {
 			// Header observation proves subscription exists before publishing;
 			// the live flush proves the replay branch has actually finished.
 			stream.waitReady(t)
+			if body := stream.nextFlush(t); body != "" {
+				t.Fatalf("unexpected frame during the SSE handshake: %q", body)
+			}
 			h.Publish("u1", "live", "live-data", 9000)
 			body := stream.nextFlush(t)
 			if body != "id: 9000\nevent: live\ndata: live-data\n\n" {

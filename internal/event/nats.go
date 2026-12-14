@@ -12,6 +12,8 @@ import (
 	apperr "github.com/aero/aero-id/internal/pkg/errors"
 )
 
+const natsConsumerWriteTimeout = 5 * time.Second
+
 // NATSConfig configures the JetStream consumer adapter (P3-04).
 type NATSConfig struct {
 	URL               string        // nats://host:4222
@@ -39,7 +41,10 @@ func NewNATSBus(cfg NATSConfig) (*NATSBus, error) {
 	if err := validateNATSConfig(cfg); err != nil {
 		return nil, err
 	}
-	conn, err := nats.Connect(cfg.URL, nats.Name("aero-id-event-consumer"))
+	conn, err := nats.Connect(cfg.URL,
+		nats.Name("aero-id-event-consumer"),
+		nats.FlusherTimeout(natsConsumerWriteTimeout),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("nats connect: %w", err)
 	}
@@ -88,6 +93,9 @@ func (b *NATSBus) Subscribe(ctx context.Context, handler EnvelopeHandler) (func(
 }
 
 func (b *NATSBus) handleMessage(ctx context.Context, msg *nats.Msg, handler EnvelopeHandler) {
+	if ctx.Err() != nil {
+		return
+	}
 	var envelope Envelope
 	if err := json.Unmarshal(msg.Data, &envelope); err != nil {
 		b.terminatePoison(msg, "malformed_json", nil)
@@ -100,6 +108,11 @@ func (b *NATSBus) handleMessage(ctx context.Context, msg *nats.Msg, handler Enve
 		return
 	}
 	if err := handler(ctx, &envelope); err != nil {
+		// A stopped consumer cannot distinguish unfinished ingestion from an
+		// ordinary failure. Leave the interrupted delivery unacknowledged.
+		if ctx.Err() != nil {
+			return
+		}
 		if transientDeliveryError(err) {
 			if b.isFinalDelivery(msg) {
 				b.terminatePoison(msg, "retry_exhausted", &envelope)
@@ -165,6 +178,28 @@ func (b *NATSBus) ackWait() time.Duration {
 		return 30 * time.Second
 	}
 	return b.cfg.AckWait
+}
+
+// Drain waits for the dedicated connection's subscriptions and publishes to
+// drain. The connection's owner can call Close if the caller's budget expires.
+func (b *NATSBus) Drain(ctx context.Context) error {
+	if b.conn == nil || b.conn.IsClosed() {
+		return nil
+	}
+	closed := b.conn.StatusChanged(nats.CLOSED)
+	defer b.conn.RemoveStatusListener(closed)
+	if err := b.conn.Drain(); err != nil {
+		if errors.Is(err, nats.ErrConnectionClosed) {
+			return nil
+		}
+		return err
+	}
+	select {
+	case <-closed:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Close disconnects from NATS.

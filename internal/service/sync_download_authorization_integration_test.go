@@ -87,7 +87,8 @@ func seedAuditDownloadArtifact(t *testing.T, svc *syncJobService, job *domain.Sy
 		t.Fatal(err)
 	}
 	recovery := svc.repo.(repository.SyncJobRecoveryRepository)
-	if err := svc.checkpointJobArtifact(t.Context(), recovery, job, "audit_export", key, int64(len(data)), manifest); err != nil {
+	artifact := syncArtifactWrite{size: int64(len(data)), manifestSHA256: artifactManifestDigest(manifest), result: manifest}
+	if err := svc.checkpointJobArtifact(t.Context(), recovery, job, "audit_export", key, artifact); err != nil {
 		t.Fatal(err)
 	}
 	writtenKey, size, err := local.PutJobArtifact(t.Context(), job.LeaseOwner, job.ID, "audit_export", bytes.NewReader(data))

@@ -82,7 +82,8 @@ type controlPlaneMetrics struct {
 	auditStandalone        counterMap // action -> completed out-of-tx Record executions (sweep-and-lock REQ-3)
 	operations             counterMap // status -> terminal operation outcomes
 	callbacks              counterMap // status -> callback delivery outcomes (success/pending/dead_letter)
-	reconcileDrift         counterMap // source -> drift repair count
+	reconcileDrift         counterMap // source -> reconciliation attempts with observed drift
+	boundedRefresh         counterMap // source|outcome -> bounded aggregate refresh admissions
 	projectionLag          gaugeMap   // source|dataset -> seconds since last_synced_at
 	consumerLag            gaugeMap   // source -> seconds behind (replication cursor)
 	operationAge           gaugeMap   // status -> age seconds of oldest open operation
@@ -216,9 +217,12 @@ func (r *Registry) ObserveCallbackOutcome(status string) {
 	r.control.callbacks.add(status, 1)
 }
 
-// ObserveReconcileDrift records a reconciliation repair per source.
+// ObserveReconcileDrift records a reconciliation attempt with observed drift.
 func (r *Registry) ObserveReconcileDrift(source string) {
-	r.control.reconcileDrift.add(source, 1)
+	switch source {
+	case "snaplink", "aero-im", "aero-vault":
+		r.control.reconcileDrift.add(source, 1)
+	}
 }
 
 // ObserveProjectionLag records the freshness lag of a projection.
@@ -275,6 +279,7 @@ func (r *Registry) writeControlPlaneText(w io.Writer) {
 	for key, value := range r.control.reconcileDrift.snapshot() {
 		fmt.Fprintf(w, "aero_control_reconcile_drift_total{source=%q} %d\n", key, value)
 	}
+	writeBoundedRefreshMetrics(w, r.control.boundedRefresh.snapshot())
 	for key, value := range sortedGauges(r.control.projectionLag.snapshot()) {
 		fmt.Fprintf(w, "aero_control_projection_lag_seconds{source_dataset=%q} %s\n", key, strconv.FormatFloat(value, 'g', -1, 64))
 	}

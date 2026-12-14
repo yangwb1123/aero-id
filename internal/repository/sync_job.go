@@ -31,9 +31,8 @@ type SyncJobRepository interface {
 	ClearExportArtifact(context.Context, domain.ID, string) error
 }
 
-// RegionalSyncJobWorkerRepository prevents a regional worker from claiming a
-// job whose account belongs to another home region. Implementations may keep
-// ClaimNext for compatibility with manually driven callers.
+// RegionalSyncJobWorkerRepository filters effect claims by the account's home
+// and current writer epoch. Execution still rechecks the fence after admission.
 type RegionalSyncJobWorkerRepository interface {
 	ClaimNextForRegion(context.Context, string, time.Duration, string) (*domain.SyncJob, error)
 	ClaimUnknownNextForRegion(context.Context, string, time.Duration, string) (*domain.SyncJob, error)

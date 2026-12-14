@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -16,7 +17,8 @@ func TestPreflightCommandRejectsUIDOnlyConfigAndAcceptsClaimsConfig(t *testing.T
 		"AERO_ID_SSO_AUTHZ_REQUIRED": "false", "AERO_ID_SSO_AUTHZ_LEGACY_FALLBACK": "true",
 		"AERO_ID_SSO_JWKS_URL": "", "AERO_ID_SSO_ISSUER": "", "AERO_ID_SSO_AUDIENCE": "",
 		"AERO_ID_SOURCES_SNAPLINK_ENDPOINT": "", "AERO_ID_SOURCES_AERO_IM_ENDPOINT": "",
-		"AERO_ID_SOURCES_AERO_VAULT_ENDPOINT": "",
+		"AERO_ID_SOURCES_AERO_VAULT_ENDPOINT":   "",
+		"AERO_ID_EXPORT_AUDIT_FRAMED_ARTIFACTS": "false", "AERO_ID_EXPORT_CIPHERTEXT_SPOOL_DIRECTORY": "",
 	} {
 		t.Setenv(key, value)
 	}
@@ -29,5 +31,14 @@ func TestPreflightCommandRejectsUIDOnlyConfigAndAcceptsClaimsConfig(t *testing.T
 	t.Setenv("AERO_ID_SSO_AUDIENCE", "aero-id")
 	if err := run(path); err != nil {
 		t.Fatalf("claims-config preflight: %v", err)
+	}
+	scratch := t.TempDir()
+	t.Setenv("AERO_ID_EXPORT_CIPHERTEXT_SPOOL_DIRECTORY", filepath.Join(scratch, "missing"))
+	if err := run(path); err == nil || !strings.Contains(err.Error(), "export ciphertext spool directory is unavailable") {
+		t.Fatalf("preflight did not probe framed download scratch: %v", err)
+	}
+	t.Setenv("AERO_ID_EXPORT_CIPHERTEXT_SPOOL_DIRECTORY", scratch)
+	if err := run(path); err != nil {
+		t.Fatalf("preflight rejected an available spool directory: %v", err)
 	}
 }

@@ -15,6 +15,10 @@ func validateSourceEndpoint(name string, source SourceEndpointConfig) error {
 	if err := validateNonSnaplinkCapabilities(name, source); err != nil {
 		return err
 	}
+	if err := connector.ValidateBackgroundQueryConcurrency(source.MaxConcurrency, source.QueryMaxConcurrency,
+		source.BackgroundQueryMaxConcurrency); err != nil {
+		return fmt.Errorf("sources.%s.%w", name, err)
+	}
 	if name == "snaplink" {
 		return validateSnaplinkEndpoint(source)
 	}

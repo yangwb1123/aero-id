@@ -6,6 +6,7 @@ import { capabilityAvailable } from "../api/capabilities";
 import AccountProjectionContext from "../components/AccountProjectionContext.vue";
 import ConnectionReferenceList from "../components/ConnectionReferenceList.vue";
 import PageHeader from "../components/PageHeader.vue";
+import SourceStatusRollup from "../components/SourceStatusRollup.vue";
 import { useCapabilities } from "../hooks/capabilityContext";
 defineProps<{ client: AeroIdClient }>();
 const capabilities = useCapabilities();
@@ -13,6 +14,15 @@ const report = computed(() => capabilities?.());
 const canRead = computed(() =>
   capabilityAvailable(report.value, ["account.self.read"]),
 );
+const sourceStatusReport = computed(() => {
+  const current = report.value;
+  const selfRead = current?.capabilities.find(
+    (item) => item.name === "account.self.read",
+  );
+  return canRead.value && selfRead?.authorization_scope === "self"
+    ? current
+    : undefined;
+});
 const account = computed(() => ({
   account_id: report.value?.account_id,
   tenant_id: report.value?.tenant_id,
@@ -42,6 +52,7 @@ const account = computed(() => ({
       或投影到期预算，不能确认来源全量、完整性或当前新鲜度。刷新只 GET
       原列表，不创建同步、导出或其他命令；需要更新时再显式选择范围并核对原预览。
     </p>
+    <SourceStatusRollup :report="sourceStatusReport" />
     <ConnectionReferenceList
       :client="client"
       kind="sources"

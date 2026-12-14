@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"time"
+
+	"github.com/aero/aero-id/internal/domain"
 )
 
 type Config struct {
@@ -124,23 +126,27 @@ type AuditLedgerConfig struct {
 }
 
 type CallbackConfig struct {
-	MasterKey             string        `mapstructure:"master_key"`
-	PreviousMasterKeys    []string      `mapstructure:"previous_master_keys"`
-	SecretEnvelopeVersion int           `mapstructure:"secret_envelope_version"` // 0 = legacy-compatible writes; 1 = versioned
-	DeliveryPaused        bool          `mapstructure:"delivery_paused"`         // registration/delivery/purge only; facts still enqueue
-	RequestTimeout        time.Duration `mapstructure:"request_timeout"`
-	MaxResponseBytes      int64         `mapstructure:"max_response_bytes"`
-	MaxAttempts           int           `mapstructure:"max_attempts"`
-	RetryBase             time.Duration `mapstructure:"retry_base"`
-	AllowPrivateTarget    bool          `mapstructure:"allow_private_target"`
-	WorkerInterval        time.Duration `mapstructure:"worker_interval"`
-	WorkerConcurrency     int           `mapstructure:"worker_concurrency"` // in-flight deliveries/publications (P6-06); 0 = serial
+	MasterKey                   string        `mapstructure:"master_key"`
+	PreviousMasterKeys          []string      `mapstructure:"previous_master_keys"`
+	SecretEnvelopeVersion       int           `mapstructure:"secret_envelope_version"`       // 0 = legacy-compatible writes; 1 = versioned
+	DeliveryPaused              bool          `mapstructure:"delivery_paused"`               // registration/delivery/purge only; facts still enqueue
+	SubscriptionDeliveryControl bool          `mapstructure:"subscription_delivery_control"` // expose per-subscription management writes
+	ProtectHeldDeadLetters      bool          `mapstructure:"protect_held_dead_letters"`     // preserve held callback dead letters during automatic purge
+	RequestTimeout              time.Duration `mapstructure:"request_timeout"`
+	MaxResponseBytes            int64         `mapstructure:"max_response_bytes"`
+	MaxAttempts                 int           `mapstructure:"max_attempts"`
+	RetryBase                   time.Duration `mapstructure:"retry_base"`
+	AllowPrivateTarget          bool          `mapstructure:"allow_private_target"`
+	WorkerInterval              time.Duration `mapstructure:"worker_interval"`
+	WorkerConcurrency           int           `mapstructure:"worker_concurrency"` // in-flight deliveries/publications (P6-06); 0 = serial
 }
 
 type ExportConfig struct {
-	EncryptionKey string        `mapstructure:"encryption_key"`
-	MaxBytes      int64         `mapstructure:"max_bytes"`
-	ArtifactTTL   time.Duration `mapstructure:"artifact_ttl"`
+	EncryptionKey            string        `mapstructure:"encryption_key"`
+	MaxBytes                 int64         `mapstructure:"max_bytes"`
+	ArtifactTTL              time.Duration `mapstructure:"artifact_ttl"`
+	AuditFramedArtifacts     bool          `mapstructure:"audit_framed_artifacts"`
+	CiphertextSpoolDirectory string        `mapstructure:"ciphertext_spool_directory"`
 }
 
 // TracingConfig configures OpenTelemetry tracing. Tracing is opt-in: unless Enabled
@@ -155,18 +161,21 @@ type TracingConfig struct {
 }
 
 type AppConfig struct {
-	Name    string `mapstructure:"name"`
-	Env     string `mapstructure:"env"`
-	Version string `mapstructure:"version"`
+	Name     string   `mapstructure:"name"`
+	Env      string   `mapstructure:"env"`
+	Version  string   `mapstructure:"version"`
+	NodeRole NodeRole `mapstructure:"node_role"`
 }
 
 // AccountConfig identifies the local control-plane cell and the external
 // identity namespace used when mapping Snaplink subjects to aero-id accounts.
 type AccountConfig struct {
-	Issuer            string   `mapstructure:"issuer"`
-	Region            string   `mapstructure:"region"`
-	HomeRegionVersion string   `mapstructure:"home_region_version"`
-	Regions           []string `mapstructure:"regions"`
+	Issuer                   string                                  `mapstructure:"issuer"`
+	Region                   string                                  `mapstructure:"region"`
+	HomeRegionVersion        string                                  `mapstructure:"home_region_version"`
+	Regions                  []string                                `mapstructure:"regions"`
+	DatasetFreshnessBudgets  map[domain.AccountDataset]time.Duration `mapstructure:"dataset_freshness_budgets"`
+	SyncProjectionVisibility bool                                    `mapstructure:"sync_projection_visibility"`
 }
 
 type SourcesConfig struct {
@@ -202,18 +211,21 @@ type SourceEndpointConfig struct {
 	OAuthTLSKeyFile       string                   `mapstructure:"oauth_tls_key_file"`
 	OAuthTLSServerName    string                   `mapstructure:"oauth_tls_server_name"`
 	OAuthTenantID         string                   `mapstructure:"oauth_tenant_id"` // single tenant binding for legacy Vault config
-	Timeout               time.Duration            `mapstructure:"timeout"`
-	MaxBodyBytes          int64                    `mapstructure:"max_body_bytes"`
-	MaxConcurrency        int                      `mapstructure:"max_concurrency"` // legacy fallback per workload class
-	QueryMaxConcurrency   int                      `mapstructure:"query_max_concurrency"`
-	CommandMaxConcurrency int                      `mapstructure:"command_max_concurrency"`
-	HealthMaxConcurrency  int                      `mapstructure:"health_max_concurrency"`
-	MaxAttempts           int                      `mapstructure:"max_attempts"`
-	RetryBackoff          time.Duration            `mapstructure:"retry_backoff"`
-	TLSCAFile             string                   `mapstructure:"tls_ca_file"`
-	TLSCertFile           string                   `mapstructure:"tls_cert_file"`
-	TLSKeyFile            string                   `mapstructure:"tls_key_file"`
-	TLSServerName         string                   `mapstructure:"tls_server_name"`
+
+	Timeout                       time.Duration `mapstructure:"timeout"`
+	MaxBodyBytes                  int64         `mapstructure:"max_body_bytes"`
+	MaxConcurrency                int           `mapstructure:"max_concurrency"` // legacy fallback per workload class
+	QueryMaxConcurrency           int           `mapstructure:"query_max_concurrency"`
+	BackgroundQueryMaxConcurrency int           `mapstructure:"background_query_max_concurrency"`
+	CommandMaxConcurrency         int           `mapstructure:"command_max_concurrency"`
+	HealthMaxConcurrency          int           `mapstructure:"health_max_concurrency"`
+	MaxAttempts                   int           `mapstructure:"max_attempts"`
+	RetryBackoff                  time.Duration `mapstructure:"retry_backoff"`
+
+	TLSCAFile     string `mapstructure:"tls_ca_file"`
+	TLSCertFile   string `mapstructure:"tls_cert_file"`
+	TLSKeyFile    string `mapstructure:"tls_key_file"`
+	TLSServerName string `mapstructure:"tls_server_name"`
 	// Aero IM account-summary target assertion signer. These are intentionally
 	// references/metadata only; the private key is loaded by the connector from
 	// the selected file or environment variable and is never stored in config.
@@ -284,11 +296,12 @@ type DatabaseConfig struct {
 	SSLMode  string `mapstructure:"sslmode"`
 	// ConnectTimeout bounds the PostgreSQL connection and authentication attempt.
 	// 0 means no dial bound; configured values use pgx's integer-second granularity.
-	ConnectTimeout  time.Duration `mapstructure:"connect_timeout"`
-	MaxOpenConns    int           `mapstructure:"max_open_conns"`
-	MaxIdleConns    int           `mapstructure:"max_idle_conns"`
-	ConnMaxLifetime time.Duration `mapstructure:"conn_max_lifetime"`
-	LogLevel        string        `mapstructure:"log_level"`
+	ConnectTimeout     time.Duration `mapstructure:"connect_timeout"`
+	MaxOpenConns       int           `mapstructure:"max_open_conns"`
+	HealthMaxOpenConns int           `mapstructure:"health_max_open_conns"`
+	MaxIdleConns       int           `mapstructure:"max_idle_conns"`
+	ConnMaxLifetime    time.Duration `mapstructure:"conn_max_lifetime"`
+	LogLevel           string        `mapstructure:"log_level"`
 	// AutoMigrate, when true, applies all pending up-migrations during app
 	// startup (before the servers begin serving). Default FALSE so production
 	// stays explicit; convenient for dev/CI. See MigrationsDir.

@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -15,6 +16,12 @@ import (
 	"github.com/aero/aero-id/internal/service"
 )
 
+const (
+	sseHeartbeatInterval = 10 * time.Second
+	sseFrameWriteTimeout = 5 * time.Second
+	sseStreamTimeout     = 30 * time.Second
+)
+
 // MissedNotifFetcher fetches notifications created strictly after a timestamp
 // for a given recipient. Used by the SSE handler to replay missed events on
 // reconnection (SSE last_event_id recovery).
@@ -24,17 +31,18 @@ type MissedNotifFetcher interface {
 
 // EventsHandler serves GET /v1/events as an SSE (Server-Sent Events) stream.
 // Each authenticated client receives real-time pushes for notifications addressed
-// to their uid. Heartbeat pings are sent every 30s to keep proxies from timing out.
+// to their uid. An idle stream emits heartbeat pings before its deadline.
 // Supports last_event_id reconnection: when a client reconnects with the
 // Last-Event-ID header (or ?last_event_id query param), missed notifications are
 // replayed before switching to real-time streaming.
 type EventsHandler struct {
-	hub     *hub.Hub
-	fetcher MissedNotifFetcher
+	hub       *hub.Hub
+	fetcher   MissedNotifFetcher
+	heartbeat time.Duration
 }
 
 func NewEventsHandler(h *hub.Hub, fetcher MissedNotifFetcher) *EventsHandler {
-	return &EventsHandler{hub: h, fetcher: fetcher}
+	return &EventsHandler{hub: h, fetcher: fetcher, heartbeat: sseHeartbeatInterval}
 }
 
 func (h *EventsHandler) RegisterRoutes(r Routes) {
@@ -48,7 +56,9 @@ func (h *EventsHandler) Stream(c *gin.Context) {
 		return
 	}
 
-	sub, unsub := h.hub.Subscribe(uid)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), sseStreamTimeout)
+	defer cancel()
+	ctx, sub, unsub := h.hub.SubscribeStream(ctx, uid)
 	defer unsub()
 
 	c.Header("Content-Type", "text/event-stream")
@@ -57,58 +67,114 @@ func (h *EventsHandler) Stream(c *gin.Context) {
 	c.Header("X-Accel-Buffering", "no") // disable nginx proxy buffering
 	c.Status(http.StatusOK)
 
-	// Replay missed notifications based on last_event_id.
-	lastEventID := c.Request.Header.Get("Last-Event-ID")
-	if lastEventID == "" {
-		lastEventID = c.Query("last_event_id")
+	writer := newSSEWriter(ctx, c.Writer)
+	if !writer.frame(ctx, "") || !h.replayMissed(ctx, c, writer, uid) {
+		return
 	}
-	if lastEventID != "" && h.fetcher != nil {
-		h.replayMissed(c, uid, lastEventID)
-	}
+	h.live(ctx, writer, sub)
+}
 
-	ticker := time.NewTicker(30 * time.Second)
+func (h *EventsHandler) live(ctx context.Context, writer sseWriter, sub <-chan hub.SSEEvent) {
+	interval := min(h.heartbeat, time.Until(writer.end)/2)
+	if interval <= 0 {
+		return
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-c.Request.Context().Done():
+		case <-ctx.Done():
 			return
 		case evt, ok := <-sub:
-			if !ok {
+			if !ok || !writer.event(ctx, evt) {
 				return
 			}
-			// Include an id: line so the browser tracks the most recent event
-			// and reconnects with Last-Event-ID after a disconnect.
-			fmt.Fprintf(c.Writer, "id: %d\nevent: %s\ndata: %s\n\n", evt.ID, evt.Type, evt.Data)
-			c.Writer.Flush()
 		case <-ticker.C:
-			fmt.Fprintf(c.Writer, ": ping\n\n")
-			c.Writer.Flush()
+			if !writer.frame(ctx, ": ping\n\n") {
+				return
+			}
 		}
 	}
 }
 
 // replayMissed queries notifications created after the given lastEventID
 // (a unix-millis timestamp) and writes them as SSE events.
-func (h *EventsHandler) replayMissed(c *gin.Context, uid, lastEventID string) {
+func (h *EventsHandler) replayMissed(ctx context.Context, c *gin.Context, writer sseWriter, uid string) bool {
+	lastEventID := c.Request.Header.Get("Last-Event-ID")
+	if lastEventID == "" {
+		lastEventID = c.Query("last_event_id")
+	}
 	millis, err := strconv.ParseInt(lastEventID, 10, 64)
-	if err != nil || millis <= 0 {
-		return // invalid or missing id; skip replay
+	if h.fetcher == nil || err != nil || millis <= 0 {
+		return true // invalid or missing id; skip replay
 	}
 	since := time.UnixMilli(millis)
-	missed, err := h.fetcher.ListSince(c.Request.Context(), uid, since, 50)
+	missed, err := h.fetcher.ListSince(ctx, uid, since, 50)
 	if err != nil {
+		if ctx.Err() != nil {
+			return false
+		}
 		// Transient error — log but don't disrupt the connection.
 		c.Error(err)
-		return
+		return true
 	}
 	for _, n := range missed {
+		if ctx.Err() != nil {
+			return false
+		}
 		data, _ := json.Marshal(n)
 		// Use the notification's created_at millis as the event id.
-		eventMillis := n.CreatedAt.UnixMilli()
-		fmt.Fprintf(c.Writer, "id: %d\nevent: %s\ndata: %s\n\n", eventMillis, n.Type, string(data))
+		if !writer.event(ctx, hub.SSEEvent{ID: n.CreatedAt.UnixMilli(), Type: n.Type, Data: string(data)}) {
+			return false
+		}
 	}
-	if len(missed) > 0 {
-		c.Writer.Flush()
+	return true
+}
+
+type sseWriter struct {
+	response   gin.ResponseWriter
+	controller *http.ResponseController
+	end        time.Time
+}
+
+func newSSEWriter(ctx context.Context, response gin.ResponseWriter) sseWriter {
+	// Gin commits status on the wrapped writer, but its Flush drops socket
+	// errors. Use the transport's FlushError where available.
+	var transport http.ResponseWriter = response
+	if unwrap, ok := response.(interface{ Unwrap() http.ResponseWriter }); ok {
+		transport = unwrap.Unwrap()
 	}
+	end, _ := ctx.Deadline()
+	return sseWriter{response: response, controller: http.NewResponseController(transport), end: end}
+}
+
+func (w sseWriter) event(ctx context.Context, evt hub.SSEEvent) bool {
+	return w.frame(ctx, fmt.Sprintf("id: %d\nevent: %s\ndata: %s\n\n", evt.ID, evt.Type, evt.Data))
+}
+
+func (w sseWriter) frame(ctx context.Context, frame string) bool {
+	deadline := time.Now().Add(sseFrameWriteTimeout)
+	if w.end.Before(deadline) {
+		deadline = w.end
+	}
+	if ctx.Err() != nil || !w.deadline(deadline) {
+		return false
+	}
+	if frame == "" {
+		w.response.WriteHeaderNow()
+	} else if _, err := w.response.WriteString(frame); err != nil {
+		return false
+	}
+	if ctx.Err() != nil || w.controller.Flush() != nil {
+		return false
+	}
+	// Extend the deadline while idle. The handler still exits at its context
+	// deadline, leaving bounded time for the server to finish the response.
+	return w.deadline(w.end.Add(sseFrameWriteTimeout))
+}
+
+func (w sseWriter) deadline(at time.Time) bool {
+	err := w.controller.SetWriteDeadline(at)
+	return err == nil || errors.Is(err, http.ErrNotSupported)
 }

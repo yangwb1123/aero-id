@@ -47,7 +47,7 @@ func (s *syncJobService) burnOneTimeExport(ctx context.Context, job *domain.Sync
 }
 
 func (s *syncJobService) decodeExportArtifact(data []byte) ([]byte, map[string]any, error) {
-	plain, err := decryptExport(data, s.exportKey)
+	plain, err := decryptOwnedExport(data, s.exportKey)
 	if err != nil {
 		return nil, nil, apperr.Internal("export.decrypt_failed", "failed to decrypt export artifact").Wrap(err)
 	}

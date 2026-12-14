@@ -1,6 +1,9 @@
 package http
 
 import (
+	"net/url"
+	"strconv"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/aero/aero-id/internal/domain"
@@ -20,14 +23,14 @@ func NewSyncJobHandler(jobs service.SyncJobService, permission middleware.Permis
 }
 
 func (h *SyncJobHandler) RegisterRoutes(r Routes) {
-	r.Auth.POST("/me/sync", h.SyncMe)
-	r.Auth.POST("/me/export", h.ExportMe)
-	r.Auth.POST("/me/erase", h.EraseMe)
-	r.Auth.GET("/sync/jobs", h.List)
-	r.Auth.GET("/sync/jobs/:id", h.Get)
-	r.Auth.POST("/sync/jobs/:id/reconcile", h.Reconcile)
-	r.Auth.GET("/sync/jobs/:id/export/download", h.DownloadExport)
-	admin := r.Auth.Group("/admin/accounts")
+	r.ControlPlaneTasks.POST("/me/sync", h.SyncMe)
+	r.ControlPlaneTasks.POST("/me/export", h.ExportMe)
+	r.ControlPlaneTasks.POST("/me/erase", h.EraseMe)
+	r.ControlPlaneTasks.GET("/sync/jobs", h.List)
+	r.ControlPlaneTasks.GET("/sync/jobs/:id", h.Get)
+	r.ControlPlaneTasks.POST("/sync/jobs/:id/reconcile", h.Reconcile)
+	r.ControlPlaneTasks.GET("/sync/jobs/:id/export/download", h.DownloadExport)
+	admin := r.ControlPlaneTasks.Group("/admin/accounts")
 	adminSync := admin.Group("", middleware.RequirePermissionIfConfigured(domain.PermSourceSync, h.permission))
 	adminSync.POST("/:id/sync", h.SyncAccount)
 	adminExport := admin.Group("", middleware.RequirePermissionIfConfigured(domain.PermAccountExport, h.permission))
@@ -148,6 +151,19 @@ func (h *SyncJobHandler) DownloadExport(c *gin.Context) {
 		return
 	}
 	oneTime := c.Query("one_time") == "true"
+	maxBytes, err := exportDownloadLimit(c)
+	if err != nil {
+		httpx.WriteError(c, err)
+		return
+	}
+	if opener, ok := h.jobs.(service.SyncExportDownloadOpener); ok {
+		serveExportDownload(c, opener, id, oneTime, maxBytes)
+		return
+	}
+	if maxBytes > 0 {
+		httpx.WriteError(c, apperr.Unavailable("export.download_limit_unavailable", "bounded export download is unavailable"))
+		return
+	}
 	data, err := h.jobs.DownloadExport(c.Request.Context(), id, oneTime)
 	if err != nil {
 		httpx.WriteError(c, err)
@@ -156,6 +172,43 @@ func (h *SyncJobHandler) DownloadExport(c *gin.Context) {
 	c.Header("Content-Type", "application/json")
 	c.Header("Content-Disposition", `attachment; filename="aero-id-export.json"`)
 	c.Data(200, "application/json", data)
+}
+
+func exportDownloadLimit(c *gin.Context) (int64, error) {
+	query, err := url.ParseQuery(c.Request.URL.RawQuery)
+	if err != nil {
+		return 0, apperr.BadRequest("export.invalid_download_limit", "invalid export download limit")
+	}
+	values, present := query["max_bytes"]
+	if !present {
+		return 0, nil
+	}
+	if len(values) == 1 {
+		limit, err := strconv.ParseInt(values[0], 10, 64)
+		if err == nil && limit > 0 && strconv.FormatInt(limit, 10) == values[0] {
+			return limit, nil
+		}
+	}
+	return 0, apperr.BadRequest("export.invalid_download_limit", "invalid export download limit")
+}
+
+func serveExportDownload(c *gin.Context, opener service.SyncExportDownloadOpener, id domain.ID, oneTime bool, maxBytes int64) {
+	ctx := c.Request.Context()
+	download, err := opener.OpenExportDownloadWithLimit(ctx, id, oneTime, maxBytes)
+	if err != nil {
+		httpx.WriteError(c, err)
+		return
+	}
+	defer download.Close()
+	c.Header("Content-Type", "application/json")
+	c.Header("Content-Disposition", `attachment; filename="aero-id-export.json"`)
+	c.Header("Content-Length", strconv.FormatInt(download.ContentLength(), 10))
+	c.Status(200)
+	if err := download.WriteBody(ctx, c.Writer); err != nil {
+		// Once admitted, a transport failure leaves a truncated response and
+		// does not restore a consumed pointer or append JSON error bytes.
+		c.Abort()
+	}
 }
 
 type syncJobResponse struct {

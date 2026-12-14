@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -25,7 +26,15 @@ func (c *Config) validate() error {
 	if err := c.validateRuntimeLimits(); err != nil {
 		return err
 	}
-	return c.validateTransport()
+	if err := c.validateTransport(); err != nil {
+		return err
+	}
+	role, err := c.ResolveNodeRole()
+	if err != nil {
+		return err
+	}
+	c.App.NodeRole = role
+	return nil
 }
 
 func (c *Config) applyDefaults() {
@@ -181,10 +190,11 @@ func regionConfigured(value string, regions map[string]struct{}) bool {
 func (c *Config) validateRuntimeLimits() error {
 	checks := []error{
 		validateDatabase(c.Database),
+		validateDatasetFreshnessBudgets(c.Account.DatasetFreshnessBudgets),
 		validateAgentMembershipConfig(c.AgentMembership),
 		validateCORSOrigins(c.Server.HTTP.CORSOrigins),
 		validateStorage(c.Storage), validateRateLimit(c.RateLimit), validateStorageGC(c.Storage.GC),
-		validateExport(c.Export), validateWebhook(c.Outbox.Webhook), validateEventIngest(c.EventIngest),
+		ValidateExportConfig(c.Export), validateWebhook(c.Outbox.Webhook), validateEventIngest(c.EventIngest),
 		validateEventBus(c.EventBus), validateReplication(c.Replication), validateAuditLedger(c.AuditLedger),
 		validateDataRetention(c.DataRetention), validateAuditGovernance(c.AuditGovernance),
 		validateCallbackPolicy(c.Callback, c.App.Env),
@@ -198,9 +208,8 @@ func (c *Config) validateRuntimeLimits() error {
 	return nil
 }
 
-// validateDatabase rejects values that would round to an unbounded pgx dial.
-// Pool bounds remain owned by internal/pkg/db so every DB caller shares one
-// normalization contract.
+// validateDatabase checks connect timeout granularity and the optional health
+// reservation against the shared database pool limit.
 func validateDatabase(value DatabaseConfig) error {
 	if value.ConnectTimeout < 0 {
 		return fmt.Errorf("database.connect_timeout must not be negative")
@@ -208,7 +217,8 @@ func validateDatabase(value DatabaseConfig) error {
 	if value.ConnectTimeout > 0 && value.ConnectTimeout < time.Second {
 		return fmt.Errorf("database.connect_timeout must be 0 or at least 1s (pgx integer-second granularity)")
 	}
-	return nil
+	_, _, err := value.PoolOpenLimits()
+	return err
 }
 
 func validateRateLimit(value RateLimitConfig) error {
@@ -228,9 +238,15 @@ func validateStorageGC(value StorageGCConfig) error {
 	return nil
 }
 
-func validateExport(value ExportConfig) error {
+func ValidateExportConfig(value ExportConfig) error {
 	if value.MaxBytes < 0 || value.ArtifactTTL < 0 {
 		return fmt.Errorf("export limits must not be negative")
+	}
+	if value.CiphertextSpoolDirectory != "" && !filepath.IsAbs(value.CiphertextSpoolDirectory) {
+		return fmt.Errorf("export.ciphertext_spool_directory must be an absolute path")
+	}
+	if value.AuditFramedArtifacts && (strings.TrimSpace(value.EncryptionKey) == "" || value.CiphertextSpoolDirectory == "" || value.MaxBytes > 1<<30) {
+		return fmt.Errorf("export.audit_framed_artifacts requires an encryption key, a ciphertext spool directory, and a manifest limit no greater than 1 GiB")
 	}
 	return nil
 }

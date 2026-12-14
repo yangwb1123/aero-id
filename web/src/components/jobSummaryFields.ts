@@ -1,19 +1,7 @@
 import type { JsonRecord } from "../types";
+import { accountDatasetLabels as jobDatasetLabels } from "../accountDatasets";
 
-// Public registry in internal/domain/aggregation.go; display-only, never a grant.
-export const jobDatasetLabels: Record<string, string> = {
-  "snaplink.identity": "Snaplink 身份",
-  "snaplink.tenants": "Snaplink 租户",
-  "snaplink.permissions": "Snaplink 权限",
-  "snaplink.security": "Snaplink 安全摘要",
-  "aero-im.profile": "IM 资料",
-  "aero-im.workspaces": "IM 工作空间",
-  "aero-im.activity_summary": "IM 活动摘要",
-  "aero-im.notifications": "IM 通知摘要",
-  "aero-vault.tenants": "Vault 租户",
-  "aero-vault.buckets": "Vault 桶引用",
-  "aero-vault.usage": "Vault 用量",
-};
+export { jobDatasetLabels };
 export const jobSourceLabels: Record<string, string> = {
   snaplink: "Snaplink",
   "aero-im": "Aero IM",
@@ -40,6 +28,29 @@ export function jobFlag(value: unknown, yes: string, no: string): string {
   if (typeof value !== "boolean") return "字段无效（未展示）";
   return value ? yes : no;
 }
+
+export function summaryReplyCompleteness(value: unknown): string {
+  if (value == null) return "本次结果未报告";
+  return jobFlag(value, "所请求摘要已报告完整", "所请求摘要不完整");
+}
+
+const applicationReceipts: Record<string, string> = {
+  applied: "已记录摘要应用（未记录逐数据集写入）",
+  stale_ignored: "旧版本摘要已忽略（未据此覆盖新投影）",
+  reconciled: "已记录投影对账",
+  incomplete: "已记录不完整摘要，未写入该摘要的投影",
+};
+
+export function summaryApplicationReceipt(value: unknown): string {
+  if (value == null) return "本次结果未报告";
+  return typeof value === "string" && Object.hasOwn(applicationReceipts, value)
+    ? applicationReceipts[value]
+    : "字段无效（未展示）";
+}
+
+export const projectionVisibilityUnverified =
+  "本次结果在当前投影中的可见性未核验";
+
 function validCalendar(value: string): boolean {
   const [year, month, day, hour, minute, second] = value
     .slice(0, 19)

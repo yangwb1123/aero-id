@@ -9,7 +9,7 @@ import {
   IrisDialogDescription,
   IrisDialogTitle,
 } from "@iris-ui-kit/vue";
-import type { AeroIdClient } from "../api/aeroId";
+import { AeroIdError, type AeroIdClient } from "../api/aeroId";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { useTaskPolling } from "../hooks/useTaskPolling";
 import PageError from "./PageError.vue";
@@ -17,6 +17,7 @@ import PageLoading from "./PageLoading.vue";
 import RecordTable from "./RecordTable.vue";
 import TaskExecutionDiagnostic from "./TaskExecutionDiagnostic.vue";
 import JobResultSummary from "./JobResultSummary.vue";
+import JobProjectionVisibility from "./JobProjectionVisibility.vue";
 import AuditExportContinuation from "./AuditExportContinuation.vue";
 import { jobDownloadState } from "./jobExportSummary";
 import { safeJsonPreview } from "./safeJsonPreview";
@@ -175,12 +176,22 @@ async function download(): Promise<void> {
     confirmDownload.value = false;
   } catch (reason) {
     if (!active) return;
-    actionError.value =
-      reason instanceof Error
-        ? reason
-        : new Error(
-            "导出下载失败；一次性消费可能已发生，请核实原任务，不会生成新导出",
-          );
+    if (
+      reason instanceof AeroIdError &&
+      reason.status === 409 &&
+      reason.code === "export.download_limit_exceeded"
+    ) {
+      actionError.value = new Error(
+        "导出制品超过浏览器下载上限。此次请求保留原下载指针和到期时间。",
+      );
+    } else {
+      actionError.value =
+        reason instanceof Error
+          ? reason
+          : new Error(
+              "导出下载失败；一次性消费可能已发生，请核实原任务，不会生成新导出",
+            );
+    }
     refreshAfterAuthorizationError(reason, refreshCapabilities);
   } finally {
     if (active) action.value = undefined;
@@ -267,6 +278,11 @@ async function download(): Promise<void> {
         :now="now"
         :download-eligible="downloadEligible"
         :download-received="downloadReceived"
+      />
+      <JobProjectionVisibility
+        :client="client"
+        :job-id="jobId"
+        :job="resource.data"
       />
       <details data-job-diagnostics class="job-diagnostics">
         <summary>技术诊断 · 原请求与结果元数据</summary>

@@ -112,7 +112,9 @@ func TestDegradationHeader_Middleware(t *testing.T) {
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequestWithContext(t.Context(), "GET", "/test", nil)
 	router.ServeHTTP(w, req)
-	if got := w.Result().Header.Get("X-Aero-Degraded"); got != "none" {
+	healthy := w.Result()
+	defer healthy.Body.Close()
+	if got := healthy.Header.Get("X-Aero-Degraded"); got != "none" {
 		t.Fatalf("X-Aero-Degraded = %q, want 'none'", got)
 	}
 
@@ -122,7 +124,9 @@ func TestDegradationHeader_Middleware(t *testing.T) {
 	w2 := httptest.NewRecorder()
 	req2, _ := http.NewRequestWithContext(t.Context(), "GET", "/test", nil)
 	router.ServeHTTP(w2, req2)
-	if got := w2.Result().Header.Get("X-Aero-Degraded"); got != "db,sso" {
+	degraded := w2.Result()
+	defer degraded.Body.Close()
+	if got := degraded.Header.Get("X-Aero-Degraded"); got != "db,sso" {
 		t.Fatalf("X-Aero-Degraded = %q, want 'db,sso'", got)
 	}
 }
@@ -153,7 +157,9 @@ func TestDegradationHeader_HeadersAreCommittedForAllStatuses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
-			if got := rec.Result().Header.Get("X-Aero-Degraded"); got != "storage" {
+			response := rec.Result()
+			defer response.Body.Close()
+			if got := response.Header.Get("X-Aero-Degraded"); got != "storage" {
 				t.Fatalf("status %d degradation header = %q, want storage", tc.code, got)
 			}
 		})
@@ -166,7 +172,9 @@ func TestDegradationHeader_NilStateIsNoOp(t *testing.T) {
 	router.GET("/test", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/test", nil))
-	if got := rec.Result().Header.Get("X-Aero-Degraded"); got != "" {
+	response := rec.Result()
+	defer response.Body.Close()
+	if got := response.Header.Get("X-Aero-Degraded"); got != "" {
 		t.Fatalf("nil state emitted degradation header %q", got)
 	}
 }

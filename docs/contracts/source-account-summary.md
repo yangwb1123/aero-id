@@ -192,6 +192,17 @@ optional `query_max_concurrency`, `command_max_concurrency`, and
 commands to consume the interactive query pool. Circuit openings are likewise
 class-scoped, so a source health outage does not make account reads fail fast.
 
+Each source can set `background_query_max_concurrency` to carve slots out
+of its existing query limit. Use a positive integer smaller than the
+effective query limit. When `query_max_concurrency` is unset, that limit
+is three quarters of the effective `max_concurrency`, rounded down with a
+minimum of one. The shipped defaults give 24 query slots. A zero background
+value shares the existing query policy. An enabled background lane has a
+separate breaker and covers summary calls from Sync and Operation workers.
+Admission, token acquisition and connector retries share the original
+connector deadline for those calls. Metrics use the fixed `background_query`
+workload label. Limits are per process and source connector.
+
 ## Commands and scope rules
 
 At the aero-id connector boundary, erase requests require a concrete, non-empty dataset array owned by the target source. Snaplink, Aero IM, and Aero Vault reject an empty erase scope locally before idempotency validation, bulkhead acquisition, credentials, or HTTP execution. Invalid, duplicate, mixed-source, malformed, and oversized scopes are local `source.dataset_scope_invalid` failures and never trigger source authorization or network I/O.
